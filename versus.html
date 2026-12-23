@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>감염병 대작전 - 팀 대항전</title>
+<style>
+:root{--bg:#0a1220;--bg2:#101b30;--card:#15233d;--line:#25395c;--txt:#e8f0ff;--sub:#8fa6cc;--acc:#38e1c6;--acc2:#ffb84a;--red:#ff5d6c;--blue:#5aa8ff;--green:#4cd98a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif;overflow:hidden}
+button{font-family:inherit;cursor:pointer;border:0;color:inherit}
+.hidden{display:none!important}
+.screen{position:absolute;inset:0;overflow:auto;padding:18px}
+.center{display:flex;align-items:center;justify-content:center;min-height:100%}
+.box{background:linear-gradient(160deg,var(--card),var(--bg2));border:1px solid var(--line);border-radius:18px;padding:22px;max-width:760px;width:100%;box-shadow:0 10px 40px #0008}
+h1{margin:0 0 6px;font-size:28px;letter-spacing:-1px}h2{margin:0 0 10px;font-size:20px}h3{margin:0 0 6px;font-size:15px}
+.sub{color:var(--sub);font-size:14px;line-height:1.55}
+.logo{font-size:44px;line-height:1}
+input[type=text],input[type=password]{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:#0b1730;color:var(--txt);font-size:17px;font-family:inherit;margin:6px 0 10px}
+input:focus{outline:2px solid var(--acc)}
+.btn{background:var(--acc);color:#04222a;font-weight:800;font-size:17px;padding:13px 22px;border-radius:12px;box-shadow:0 4px 0 #1a9886}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 #1a9886}
+.btn.sec{background:#26406b;color:var(--txt);box-shadow:0 4px 0 #162a49}
+.btn.red{background:var(--red);box-shadow:0 4px 0 #a83440;color:#fff}
+.btn:disabled{opacity:.4;pointer-events:none}
+.btn.sm{font-size:13px;padding:7px 12px;box-shadow:none;border-radius:9px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.tcard{background:#0e1b34;border:2px solid var(--line);border-radius:14px;padding:12px;text-align:center;cursor:pointer;transition:.15s}
+.tcard:hover{border-color:var(--blue)}.tcard.on{border-color:var(--acc);background:#10303a}
+.tcard .ic{font-size:36px}.tcard b{display:block;margin:2px 0}.tcard span{font-size:12px;color:var(--sub);line-height:1.4;display:block}
+.err{color:var(--red);font-size:14px;min-height:20px}
+.tag{display:inline-block;background:#26406b;border-radius:20px;padding:2px 10px;font-size:12px;margin-right:4px}
+
+/* game */
+#s-game{padding:0;overflow:hidden;display:flex;flex-direction:column}
+.hud{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#0c1830;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:5px 11px;font-size:14px;white-space:nowrap}
+.pill b{font-size:17px}.pill.acc b{color:var(--acc)}.pill.red b{color:var(--red)}.pill.org b{color:var(--acc2)}
+.bar{display:inline-block;width:90px;height:9px;background:#0b1730;border-radius:6px;vertical-align:middle;overflow:hidden;margin-left:6px;border:1px solid var(--line)}
+.bar i{display:block;height:100%;background:var(--blue)}.bar.r i{background:var(--red)}
+.spacer{flex:1}
+.stage{flex:1;display:flex;min-height:0}
+.mapwrap{flex:1;position:relative;min-width:0;background:radial-gradient(circle at 50% 40%,#12284a,#0a1220 75%)}
+#map{width:100%;height:100%;display:block}
+.node{cursor:pointer}
+.node text{fill:#dbe8ff;font-size:15px;font-weight:700;text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:#0a1220;stroke-width:4px}
+.node .pct{font-size:13px;fill:#ffd9a8;font-weight:600}
+.link{stroke:#2c4670;stroke-width:1.6;fill:none}.link.sea{stroke-dasharray:2 6;stroke:#2f6aa0}.link.air{stroke-dasharray:7 7;stroke:#4a4f86;opacity:.7}
+.bubble{cursor:pointer}.bubble circle{fill:#1de9b6;stroke:#fff;stroke-width:2}.bubble text{font-size:17px;pointer-events:none}
+@keyframes pop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
+.bubble{animation:pop .3s}
+#ticker{position:absolute;left:10px;right:10px;bottom:10px;background:#0b1730dd;border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:14px;color:#ffd9a8;min-height:34px}
+#hint:empty{display:none}
+#hint{position:absolute;left:10px;top:10px;background:#0b1730cc;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px;color:var(--sub);max-width:60%}
+#panel{width:340px;max-width:42%;background:#0c1830;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tab{flex:1;padding:10px 4px;background:transparent;color:var(--sub);font-weight:700;font-size:14px;border-bottom:3px solid transparent}
+.tab.on{color:var(--acc);border-bottom-color:var(--acc)}
+.plist{flex:1;overflow:auto;padding:8px}
+.up{display:flex;gap:9px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:7px}
+.up .ic{font-size:24px;width:32px;text-align:center}.up .tx{flex:1;min-width:0}.up .tx b{font-size:14px}.up .tx small{display:block;color:var(--sub);font-size:11.5px;line-height:1.35;margin-top:2px}
+.lvdots{font-size:11px;color:var(--acc);letter-spacing:2px}
+.up .buy{background:var(--acc);color:#04222a;font-weight:800;border-radius:9px;padding:6px 9px;font-size:13px;white-space:nowrap}
+.up .buy:disabled{background:#26406b;color:var(--sub)}
+.up.max{opacity:.65}
+.ctrl{display:flex;gap:6px}
+.ctrl button{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 11px;font-size:15px}
+.ctrl button.on{background:var(--acc);color:#04222a;font-weight:800}
+.sect{font-size:12px;color:var(--sub);margin:10px 4px 4px;font-weight:700}
+.mrow{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:6px}
+.mrow.done{border-color:var(--green);background:#12301f}
+.clue{background:#0e1b34;border:1px dashed var(--line);border-radius:10px;padding:7px 9px;font-size:12.5px;margin-bottom:5px;line-height:1.4}
+.clue.on{border:1px solid var(--acc2);color:#ffe7bf}
+.modal{position:absolute;inset:0;background:#030812cc;display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal .box{max-height:94%;overflow:auto}
+.stars{font-size:34px;letter-spacing:4px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--sub);font-size:12px;position:sticky;top:0;background:#0c1830}
+.rankrow{display:flex;gap:10px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--green)}.dot.off{background:#555}
+.learn{background:#0e1b34;border-left:4px solid var(--acc2);border-radius:8px;padding:10px 12px;margin:10px 0;font-size:14px;line-height:1.6}
+@media (max-width:820px) and (orientation:portrait){.pill{font-size:12px;padding:3px 8px}.pill b{font-size:14px}.bar{width:50px}#ticker{font-size:12px;padding:4px 8px;min-height:0}.up .tx small{font-size:11px}.stage{flex-direction:column}#panel{width:100%;max-width:100%;height:46%;border-left:0;border-top:1px solid var(--line)}.grid4{grid-template-columns:repeat(2,1fr)}.node text{font-size:20px}}
+@media (max-height:520px){.hud{padding:4px 8px}.pill{padding:3px 8px;font-size:13px}.pill b{font-size:15px}h1{font-size:22px}}
+
+.teamA{--tc:#ff5d6c}.teamD{--tc:#38e1c6}
+.rolebar{background:linear-gradient(90deg,var(--tc),transparent);padding:1px}
+.rolebar>div{background:#0c1830;padding:7px 12px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.todo{background:#10303a;border:1px solid var(--acc);border-radius:10px;padding:8px 10px;font-size:13.5px;line-height:1.5;margin-bottom:8px}
+.teamA .todo{background:#3a1620;border-color:var(--red)}
+.big{font-size:22px;font-weight:800}
+.mini{width:300px;height:300px;position:relative;background:#0b1730;border:2px solid var(--line);border-radius:14px;margin:8px auto;overflow:hidden;touch-action:manipulation}
+.mini .b{position:absolute;width:56px;height:56px;border-radius:50%;background:#1de9b6;border:3px solid #fff;font-size:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none}
+.opt{display:block;width:100%;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:11px 13px;margin:6px 0;font-size:16px}
+.opt.ok{border-color:var(--green);background:#12301f}.opt.no{border-color:var(--red);background:#3a1620}
+.planitem{display:flex;gap:6px;align-items:center;background:#0e1b34;border:1px solid var(--line);border-radius:9px;padding:5px 8px;margin-bottom:4px;font-size:12.5px}
+.planitem.mine{border-color:var(--acc2)}
+.hostgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tm{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px}
+.tm h3{margin:0 0 4px}
+.tmA h3{color:var(--red)}.tmD h3{color:var(--acc)}
+.slide{min-height:210px}
+.dotsrow{text-align:center;margin:8px 0;color:var(--sub);letter-spacing:6px}
+.pill:empty{display:none}.res{font-size:13px;padding:3px 0}.res.bad{color:#ff9aa4}
+</style>
+</head>
+<body>
+<section id="s-login" class="screen"><div class="center"><div class="box" style="max-width:520px;text-align:center">
+  <div class="logo">🦠⚔️🛡️</div>
+  <h1>감염병 대작전 <small style="font-size:16px;color:var(--acc)">팀 대항전</small></h1>
+  <p class="sub"><b>6개 모둠</b>이 두 팀으로 나눠 대결해요!<br><b>병원체팀</b>은 세계로 퍼뜨리고, <b>방역팀</b>은 막아냅니다.<br><small>한 모둠 = 태블릿 1대 = 역할 1개. 의논은 함께, 누르는 사람은 돌아가며!</small></p>
+  <div style="text-align:left"><label class="sub">모둠 이름 (태블릿마다 한 번만 입력)</label>
+  <input id="in-name" type="text" maxlength="10" placeholder="예: 1모둠" autocomplete="off"></div>
+  <div id="login-err" class="err"></div>
+  <button class="btn" id="btn-login" style="width:100%">입장하기</button>
+  <p style="margin:14px 0 0"><button class="btn sm sec" id="btn-host">교사용</button></p>
+</div></div></section>
+
+<section id="s-wait" class="screen hidden"><div class="center"><div class="box" style="max-width:560px;text-align:center" id="wait-box"></div></div></section>
+
+<section id="s-game" class="screen hidden">
+  <div id="rolebar" class="rolebar"><div></div></div>
+  <div class="hud"><div id="hudinfo" class="row" style="gap:7px"></div><div class="spacer"></div><div id="hudright" class="row" style="gap:7px"></div></div>
+  <div class="stage">
+    <div class="mapwrap"><svg id="map" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet"></svg><div id="hint"></div><div id="ticker"></div></div>
+    <aside id="panel"></aside>
+  </div>
+</section>
+
+<section id="s-host" class="screen hidden" style="padding:0">
+  <div style="display:flex;flex-direction:column;height:100%">
+    <div class="hud"><div id="h-hud" class="row" style="gap:7px"></div><div class="spacer"></div><div id="h-btns" class="row"></div></div>
+    <div class="stage">
+      <div class="mapwrap"><svg id="map2" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet"></svg><div id="h-banner" class="pill" style="position:absolute;left:10px;top:10px;font-size:16px"></div><div id="h-ticker" style="position:absolute;left:10px;right:10px;bottom:10px;background:#0b1730dd;border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:15px;color:#ffd9a8;min-height:34px"></div></div>
+      <aside id="h-panel" style="width:380px;max-width:44%;background:#0c1830;border-left:1px solid var(--line);overflow:auto;padding:10px"></aside>
+    </div>
+  </div>
+</section>
+
+<div id="modal" class="modal hidden"></div>
+<script>
+/* ===== ENGINE: 지역 기반 감염병 시뮬레이션 (화면과 분리, node 테스트 가능) ===== */
+const ROUTE_KEYS = ['contact', 'droplet', 'air', 'water', 'vector'];
+const ROUTE_NAMES = { contact: '접촉', droplet: '비말', air: '공기', water: '물·음식', vector: '매개체' };
+const ROUTE_ICONS = { contact: '🤝', droplet: '💦', air: '🌬️', water: '🚰', vector: '🦟' };
+const ROUTE_EXPLAIN = {
+  contact: '손·문손잡이·물건 표면을 만진 뒤 눈·코·입을 만져서 퍼져요.',
+  droplet: '기침·재채기·대화 때 튀는 침방울(비말)이 가까이 있는 사람에게 닿아 퍼져요.',
+  air: '아주 작은 입자가 공기 중에 오래 떠다녀서, 환기가 안 되는 실내에서 멀리까지 퍼져요.',
+  water: '오염된 물이나 음식을 먹고 마셔서 퍼져요. 위생 수준이 낮은 지역에서 특히 잘 퍼져요.',
+  vector: '모기·진드기 같은 매개체에 물려서 퍼져요. 더운 지역에서 잘 퍼져요.'
+};
+const ROUTE_CLUE = {
+  contact: '환자들은 같은 문손잡이·물건을 만진 뒤 손으로 눈·입을 만졌습니다.',
+  droplet: '환자들은 가까이 모여 대화하거나 기침을 주고받은 사람들이었습니다.',
+  air: '환기가 안 되는 실내에서, 멀리 떨어져 있던 사람까지 감염되었습니다.',
+  water: '환자들은 같은 급식과 식수를 이용했습니다.',
+  vector: '환자들 몸에서 모기·진드기에 물린 자국이 발견되었습니다.'
+};
+
+/* 지역: x,y는 SVG(1000x560) 좌표, pop은 상대 인구, wealth 0=낮음 1=보통 2=높음 (위생·의료 수준) */
+const REGIONS = [
+  { id: 'NA', name: '북미', x: 160, y: 150, pop: 5, climate: 'temp', wealth: 2 },
+  { id: 'LA', name: '중남미', x: 250, y: 380, pop: 5, climate: 'hot', wealth: 1 },
+  { id: 'EU', name: '유럽', x: 470, y: 130, pop: 6, climate: 'temp', wealth: 2 },
+  { id: 'RU', name: '북유라시아', x: 660, y: 70, pop: 3, climate: 'cold', wealth: 1 },
+  { id: 'NAF', name: '북아프리카', x: 450, y: 270, pop: 4, climate: 'hot', wealth: 0 },
+  { id: 'SAF', name: '남아프리카', x: 520, y: 440, pop: 4, climate: 'hot', wealth: 0 },
+  { id: 'ME', name: '중동', x: 600, y: 255, pop: 3, climate: 'hot', wealth: 1 },
+  { id: 'CA', name: '중앙아시아', x: 710, y: 170, pop: 2, climate: 'cold', wealth: 1 },
+  { id: 'SA', name: '남아시아', x: 740, y: 310, pop: 7, climate: 'hot', wealth: 0 },
+  { id: 'EA', name: '동아시아', x: 860, y: 190, pop: 8, climate: 'temp', wealth: 2 },
+  { id: 'SEA', name: '동남아시아', x: 850, y: 345, pop: 6, climate: 'hot', wealth: 1 },
+  { id: 'OC', name: '오세아니아', x: 900, y: 480, pop: 2, climate: 'temp', wealth: 2 }
+];
+const LINKS = [
+  ['NA', 'LA', 'land'], ['EU', 'RU', 'land'], ['EU', 'NAF', 'land'], ['EU', 'ME', 'land'], ['RU', 'CA', 'land'],
+  ['CA', 'EA', 'land'], ['CA', 'SA', 'land'], ['CA', 'ME', 'land'], ['ME', 'SA', 'land'], ['ME', 'NAF', 'land'],
+  ['NAF', 'SAF', 'land'], ['SA', 'SEA', 'land'], ['SA', 'EA', 'land'], ['EA', 'SEA', 'land'], ['EA', 'RU', 'land'],
+  ['NA', 'EU', 'sea'], ['EA', 'NA', 'sea'], ['SEA', 'OC', 'sea'], ['LA', 'SAF', 'sea'], ['SAF', 'SA', 'sea'],
+  ['NA', 'EU', 'air'], ['NA', 'EA', 'air'], ['EU', 'EA', 'air'], ['EU', 'SA', 'air'], ['ME', 'SA', 'air'],
+  ['EA', 'SEA', 'air'], ['SEA', 'OC', 'air'], ['EA', 'OC', 'air'], ['NA', 'LA', 'air'], ['EU', 'LA', 'air'], ['ME', 'SAF', 'air']
+];
+const TOTAL_POP = REGIONS.reduce((a, r) => a + r.pop, 0);
+const POP_PEOPLE = 200000; // 상대 인구 1당 사람 수(표시용)
+
+const TYPES = {
+  virus: { label: '바이러스', icon: '🦠', desc: '변이가 잘 일어나 백신 개발을 방해해요. 항생제는 소용없어요.', start: { droplet: 1 }, ab: { mutate: 1 }, betaMult: 1, gammaMult: 1, awMult: 1, cureMult: 1 },
+  bacteria: { label: '세균', icon: '🧫', desc: '물·음식으로 잘 퍼져요. 항생제로 치료할 수 있어서 약물 내성이 중요해요.', start: { water: 1 }, ab: {}, betaMult: 1, gammaMult: 1, awMult: 1, cureMult: 1.15 },
+  fungus: { label: '곰팡이', icon: '🍄', desc: '느리지만 눈에 잘 띄지 않아요. 피부 접촉으로 퍼져요.', start: { contact: 1 }, ab: {}, betaMult: 0.95, gammaMult: 1, awMult: 0.7, cureMult: 1 },
+  parasite: { label: '기생충', icon: '🪱', desc: '오래 머물러서 천천히 퍼져요. 모기 같은 매개체를 이용해요.', start: { vector: 1 }, ab: {}, betaMult: 1, gammaMult: 0.7, awMult: 0.6, cureMult: 1 }
+};
+
+/* 병원체 업그레이드 (설계자 모드) */
+const UPGRADES = [
+  { id: 'contact', cat: 'route', name: '접촉 전파', icon: '🤝', costs: [3, 5, 8], get: p => p.lv.contact, set: (p, v) => p.lv.contact = v, desc: ROUTE_EXPLAIN.contact },
+  { id: 'droplet', cat: 'route', name: '비말 전파', icon: '💦', costs: [4, 6, 9], get: p => p.lv.droplet, set: (p, v) => p.lv.droplet = v, desc: ROUTE_EXPLAIN.droplet },
+  { id: 'air', cat: 'route', name: '공기 전파', icon: '🌬️', costs: [6, 9, 13], get: p => p.lv.air, set: (p, v) => p.lv.air = v, desc: ROUTE_EXPLAIN.air },
+  { id: 'water', cat: 'route', name: '물·음식 전파', icon: '🚰', costs: [4, 6, 9], get: p => p.lv.water, set: (p, v) => p.lv.water = v, desc: ROUTE_EXPLAIN.water },
+  { id: 'vector', cat: 'route', name: '매개체 전파', icon: '🦟', costs: [4, 6, 9], get: p => p.lv.vector, set: (p, v) => p.lv.vector = v, desc: ROUTE_EXPLAIN.vector },
+  { id: 'cough', cat: 'sym', name: '기침', icon: '😷', costs: [4], get: p => p.sym.cough, set: (p, v) => p.sym.cough = v, desc: '비말·공기 전파가 더 강해져요. 대신 눈에 띄기 시작해요.' },
+  { id: 'diarrhea', cat: 'sym', name: '설사', icon: '🚽', costs: [5], get: p => p.sym.diarrhea, set: (p, v) => p.sym.diarrhea = v, desc: '물·음식 전파가 더 강해져요. 증상이 심해 눈에 잘 띄어요.' },
+  { id: 'rash', cat: 'sym', name: '발진', icon: '🔴', costs: [4], get: p => p.sym.rash, set: (p, v) => p.sym.rash = v, desc: '접촉 전파가 더 강해져요. 피부에 증상이 보여요.' },
+  { id: 'fever', cat: 'sym', name: '발열', icon: '🌡️', costs: [3], get: p => p.sym.fever, set: (p, v) => p.sym.fever = v, desc: '증상이 뚜렷해서 빨리 발각돼요. 전파력은 그대로예요.' },
+  { id: 'fatigue', cat: 'sym', name: '피로감', icon: '😴', costs: [2], get: p => p.sym.fatigue, set: (p, v) => p.sym.fatigue = v, desc: '약한 증상이라 발각은 느리지만 효과도 작아요.' },
+  { id: 'heat', cat: 'ab', name: '더위 내성', icon: '☀️', costs: [4, 6], get: p => p.ab.heat, set: (p, v) => p.ab.heat = v, desc: '더운 지역에서도 약해지지 않아요.' },
+  { id: 'cold', cat: 'ab', name: '추위 내성', icon: '❄️', costs: [4, 6], get: p => p.ab.cold, set: (p, v) => p.ab.cold = v, desc: '추운 지역에서도 약해지지 않아요.' },
+  { id: 'travel', cat: 'ab', name: '이동 감염', icon: '✈️', costs: [6, 10, 14], get: p => p.ab.travel, set: (p, v) => p.ab.travel = v, desc: '1단계 배·화물, 2단계 비행기로 다른 지역에 번져요.' },
+  { id: 'mutate', cat: 'ab', name: '변이', icon: '🧬', costs: [8, 12, 16], get: p => p.ab.mutate, set: (p, v) => p.ab.mutate = v, desc: '백신 개발을 늦추고, 백신이 거의 완성되면 효과를 깎아요.' },
+  { id: 'resist', cat: 'ab', name: '방역 내성', icon: '🛡️', costs: [6, 10], get: p => p.ab.resist, set: (p, v) => p.ab.resist = v, desc: '소독·손 씻기·치료 같은 방역 효과를 줄여요.' }
+];
+const UPG = {}; UPGRADES.forEach(u => UPG[u.id] = u);
+
+/* 방역관 모드 조치 */
+const MEASURES = {
+  hand: { name: '손 씻기 캠페인', icon: '🧼', cost: 3, eff: { contact: 0.5, water: 0.75 }, desc: '손 씻기는 접촉 전파를 크게 줄이고 물·음식 전파도 조금 줄여요.' },
+  mask: { name: '마스크 착용', icon: '😷', cost: 4, eff: { droplet: 0.45, air: 0.7 }, desc: '침방울(비말)을 막는 데 효과적이고 공기 전파에는 조금 효과가 있어요.' },
+  vent: { name: '환기·거리두기', icon: '🪟', cost: 5, eff: { droplet: 0.7, air: 0.4, contact: 0.85 }, desc: '실내 공기를 바꾸고 거리를 두면 공기·비말 전파가 줄어요.' },
+  water: { name: '상수도·급식 위생', icon: '🚰', cost: 5, eff: { water: 0.2 }, desc: '식수 소독과 급식 위생 점검으로 물·음식 전파를 크게 줄여요.' },
+  vector: { name: '해충 방제', icon: '🦟', cost: 5, eff: { vector: 0.2 }, desc: '모기·진드기가 사는 곳을 없애면 매개체 전파가 줄어요.' },
+  iso: { name: '환자 격리·치료', icon: '🏥', cost: 6, eff: {}, desc: '확인된 환자를 격리해요. 환자를 많이 찾아낼수록(검사) 효과가 커요.' },
+  quar: { name: '지역 검역', icon: '🚧', cost: 8, upkeep: 1, eff: {}, desc: '다른 지역과 오가는 길을 막아요. 매일 방역P가 들어가요.' }
+};
+
+const LVL = [0, 1, 1.6, 2.0];
+function severity(p) { return p.sym.cough * 1 + p.sym.diarrhea * 2 + p.sym.rash * 1 + p.sym.fever * 3 + p.sym.fatigue * 1; }
+
+function newPathogen(name, type) {
+  const T = TYPES[type];
+  const p = { name, type, lv: { contact: 0, droplet: 0, air: 0, water: 0, vector: 0 }, sym: { cough: 0, diarrhea: 0, rash: 0, fever: 0, fatigue: 0 }, ab: { heat: 0, cold: 0, travel: 0, mutate: 0, resist: 0 } };
+  Object.keys(T.start).forEach(k => p.lv[k] = T.start[k]);
+  Object.keys(T.ab).forEach(k => p.ab[k] = T.ab[k]);
+  return p;
+}
+
+/* 친구가 만든 병원체를 방역 모드용으로 정리: 주요 전파 경로가 분명하도록 상위 경로만 남김 */
+function normalizeForDefense(src) {
+  const p = JSON.parse(JSON.stringify(src));
+  const keys = ROUTE_KEYS.slice().sort((a, b) => p.lv[b] - p.lv[a]);
+  keys.forEach((k, idx) => {
+    if (idx === 0) p.lv[k] = Math.max(2, Math.min(3, p.lv[k]));
+    else if (idx === 1) p.lv[k] = Math.min(2, p.lv[k]);
+    else if (idx === 2) p.lv[k] = Math.min(1, p.lv[k]);
+    else p.lv[k] = 0;
+  });
+  if (p.lv[keys[0]] === 0) p.lv[keys[0]] = 2;
+  p.ab.travel = Math.max(1, Math.min(2, p.ab.travel || 1));
+  p.ab.heat = Math.min(2, p.ab.heat || 0); p.ab.cold = Math.min(2, p.ab.cold || 0);
+  p.ab.resist = Math.min(1, p.ab.resist || 0); p.ab.mutate = Math.min(1, p.ab.mutate || 0);
+  return p;
+}
+
+const PRESETS = [
+  { name: '노랑이 식중독균', type: 'bacteria', lv: { contact: 0, droplet: 0, air: 0, water: 3, vector: 0 }, sym: { cough: 0, diarrhea: 1, rash: 0, fever: 0, fatigue: 1 }, ab: { heat: 1, cold: 0, travel: 1, mutate: 0, resist: 0 } },
+  { name: '겨울 독감 바이러스', type: 'virus', lv: { contact: 0, droplet: 3, air: 1, water: 0, vector: 0 }, sym: { cough: 1, diarrhea: 0, rash: 0, fever: 1, fatigue: 0 }, ab: { heat: 0, cold: 2, travel: 2, mutate: 1, resist: 0 } },
+  { name: '모기 열병', type: 'virus', lv: { contact: 0, droplet: 0, air: 0, water: 0, vector: 3 }, sym: { cough: 0, diarrhea: 0, rash: 1, fever: 1, fatigue: 0 }, ab: { heat: 2, cold: 0, travel: 1, mutate: 0, resist: 0 } },
+  { name: '손끝 피부균', type: 'fungus', lv: { contact: 3, droplet: 1, air: 0, water: 0, vector: 0 }, sym: { cough: 0, diarrhea: 0, rash: 1, fever: 0, fatigue: 0 }, ab: { heat: 1, cold: 1, travel: 1, mutate: 0, resist: 0 } }
+];
+
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+class Sim {
+  /* mode: 'attack'(병원체 설계자) | 'defend'(방역관) */
+  constructor(pathogen, mode, startId, rng) {
+    this.p = pathogen; this.mode = mode; this.rng = rng || Math.random;
+    this.T = TYPES[pathogen.type];
+    this.day = 0; this.cure = 0; this.cureOn = false; this.vaccDone = false;
+    this.events = []; this.over = null; this.testLvl = 0; this.vaccLvl = 0; this.clues = {}; this.traces = 0;
+    this.travelFx = [];
+    this.scale = mode === 'attack' ? 0.62 : mode === 'versus' ? 0.27 : 0.3; this.maxDay = 120; this.points = mode === 'attack' ? 6 : 0; this.budget = mode === 'defend' ? 14 : 0; this.spent = [];
+    this.regs = REGIONS.map(r => Object.assign({}, r, { s: 1, i: 0, r: 0, ever: 0, aw: 0, closedIn: 0, closedOut: 0, meas: {}, mult: { contact: 1, droplet: 1, air: 1, water: 1, vector: 1 }, iso: false, quar: false, seen: false, hadI: false }));
+    this.byId = {}; this.regs.forEach(r => this.byId[r.id] = r);
+    this.nb = {}; this.regs.forEach(r => this.nb[r.id] = []);
+    LINKS.forEach(l => { this.nb[l[0]].push(l[1]); this.nb[l[1]].push(l[0]); });
+    this.infect(startId, mode === 'attack' ? 0.0006 : 0.0010);
+    this.log(mode === 'attack' ? `[${this.byId[startId].name}] 첫 감염자가 나타났습니다.` : '보건당국: 감시를 시작합니다. 이상 징후를 찾아보세요.');
+    this.startId = startId;
+  }
+  log(msg) { this.events.push({ day: this.day, msg }); if (this.events.length > 60) this.events.shift(); }
+  infect(id, amt) {
+    const r = this.byId[id]; const a = Math.min(amt, r.s); r.s -= a; r.i += a; r.ever += a;
+    if (!r.hadI) { r.hadI = true; return true; } return false;
+  }
+  popW(f) { let t = 0; this.regs.forEach(r => t += r.pop * f(r)); return t / TOTAL_POP; }
+  get everFrac() { return this.popW(r => r.ever); }
+  get curFrac() { return this.popW(r => r.i); }
+  get awGlobal() { return this.popW(r => r.aw); }
+  det(r) { // 검사 수준과 증상 강도에 따른 발견 비율
+    const base = 0.18 + 0.28 * this.testLvl;
+    return Math.min(1, base * (0.55 + 0.15 * severity(this.p)));
+  }
+  confirmed(r) { return Math.round(r.i * r.pop * POP_PEOPLE * (this.mode !== 'attack' ? this.det(r) : 1)); }
+  recomputeMult(r) {
+    const m = { contact: 1, droplet: 1, air: 1, water: 1, vector: 1 };
+    Object.keys(r.meas).forEach(k => { if (r.meas[k]) { const e = MEASURES[k].eff; Object.keys(e).forEach(rk => m[rk] *= e[rk]); } });
+    // 방역 내성: 조치 효과가 줄어듦
+    const res = this.p.ab.resist * 0.18;
+    ROUTE_KEYS.forEach(k => { m[k] = 1 - (1 - m[k]) * (1 - res); });
+    r.mult = m; r.iso = !!r.meas.iso; r.quar = !!r.meas.quar;
+    r.closedIn = r.quar ? 0.95 : 0; r.closedOut = r.quar ? 0.7 : 0;
+  }
+  beta(r, m) {
+    const p = this.p, T = this.T;
+    let climMod = 1;
+    if (r.climate === 'hot') climMod = 0.55 + 0.225 * p.ab.heat;
+    if (r.climate === 'cold') climMod = 0.55 + 0.225 * p.ab.cold;
+    const wmod = [1.5, 1, 0.55][r.wealth];
+    const c = 0.11 * LVL[p.lv.contact] * (1 + 0.5 * p.sym.rash) * m.contact;
+    const d = 0.12 * LVL[p.lv.droplet] * (1 + 0.5 * p.sym.cough) * m.droplet;
+    const a = 0.14 * LVL[p.lv.air] * (1 + 0.4 * p.sym.cough) * m.air;
+    const w = 0.12 * LVL[p.lv.water] * (1 + 0.6 * p.sym.diarrhea) * wmod * m.water;
+    const v = 0.14 * LVL[p.lv.vector] * (r.climate === 'hot' ? 1.3 : r.climate === 'cold' ? 0.15 : 0.7) * m.vector;
+    return this.scale * T.betaMult * ((c + d + a + w) * climMod + v);
+  }
+  hygiene(r) { // 설계자 모드에서 각국 정부가 스스로 하는 방역 (인지도에 비례)
+    const k = this.mode === 'attack' ? 1 - 0.7 * r.aw * [0.5, 0.85, 1][r.wealth] : 1;
+    const res = this.p.ab.resist * 0.2;
+    const h = 1 - (1 - k) * (1 - res);
+    return { contact: h, droplet: h, air: h, water: h, vector: 1 - (1 - h) * 0.3 };
+  }
+  tick() {
+    if (this.over) return;
+    this.day++;
+    const p = this.p, T = this.T, sev = severity(p);
+    this.travelFx = [];
+    // 1) 지역 내 전파
+    this.regs.forEach(r => {
+      if (r.i <= 0) return;
+      let m = r.mult;
+      if (this.mode === 'attack') m = this.hygiene(r);
+      let beta = this.beta(r, m);
+      let gamma = 0.04 * T.gammaMult;
+      if (this.mode !== 'attack' && r.iso) beta *= 1 - 0.45 * this.det(r);
+      const nw = Math.min(r.s, beta * r.s * r.i);
+      let rec = gamma * r.i;
+      let vac = 0;
+      if (this.vaccDone) vac = Math.min(r.s - nw, 0.035 * r.s);
+      r.s -= nw + vac; r.i += nw - rec; r.r += rec + vac; r.ever += nw;
+      if (r.i < 2e-6) { r.r += r.i; r.i = 0; }
+    });
+    // 2) 지역 간 이동
+    const trav = p.ab.travel;
+    LINKS.forEach((l, idx) => {
+      [[l[0], l[1]], [l[1], l[0]]].forEach(([a, b]) => {
+        const A = this.byId[a], B = this.byId[b];
+        if (A.i < 1e-5 || B.s < 0.02) return;
+        let f = l[2] === 'land' ? 1 : l[2] === 'sea' ? (trav >= 1 ? 0.35 * trav + 0.15 : 0.12) : (trav >= 2 ? 0.35 * (trav - 1) + 0.2 : 0.05);
+        let prob = 1 - Math.exp(-f * A.i * 30);
+        prob *= (1 - B.closedIn) * (1 - A.closedOut);
+        if (this.rng() < prob) {
+          const first = this.infect(b, 0.0004 + this.rng() * 0.0004);
+          if (this.travelFx.length < 8) this.travelFx.push({ link: idx, from: a, to: b });
+          if (first) this.onNewRegion(B);
+        }
+      });
+    });
+    // 3) 인지도, 방역
+    if (this.mode === 'attack') this.stepAwareness(sev);
+    else if (this.mode === 'versus') this.stepVersus(sev);
+    else this.stepDefense(sev);
+    // 4) 종료 판정
+    const totI = this.regs.reduce((t, r) => t + r.i, 0);
+    if (this.mode === 'attack') {
+      if (this.everFrac >= 0.75) this.over = { win: true, reason: '전 세계 인구의 75% 이상이 감염되었습니다!' };
+      else if (this.cure >= 100) this.over = { win: false, reason: '백신이 완성되어 방역이 성공했습니다.' };
+      else if (totI < 1e-7 && this.day > 5) this.over = { win: false, reason: '병원체가 모두 사라졌습니다. (소멸)' };
+      else if (this.day >= 400) this.over = { win: false, reason: '시간이 다 되었습니다.' };
+    } else if (this.mode === 'versus') {
+      if (this.everFrac >= (this.winT || 0.5)) this.over = { winner: 'A', reason: `전 세계 인구의 ${Math.round((this.winT || 0.5) * 100)}% 이상이 감염되었습니다!` };
+      else if (totI < 1e-7 && this.day > 5) this.over = { winner: 'D', reason: '감염병 종식! 병원체가 사라졌습니다.' };
+      else if (this.day >= this.maxDay) this.over = { winner: 'D', reason: `${this.maxDay}일 동안 확산을 막아냈습니다!` };
+    } else {
+      if (totI < 1e-7 && this.day > 8) this.over = { win: true, reason: '감염병 종식 선언!' };
+      else if (this.day >= 120) this.over = { win: this.everFrac <= 0.45, reason: '120일 방역 기간이 끝났습니다.' };
+    }
+  }
+  onNewRegion(r) {
+    if (this.mode !== 'defend') { this.points += 1; this.log(`[${r.name}] 감염이 시작되었습니다. 🧬+1`); }
+  }
+  stepAwareness(sev) {
+    this.regs.forEach(r => {
+      const sig = r.i * (0.25 + 0.3 * sev) * 3 * this.T.awMult;
+      r.aw = Math.min(1, r.aw + sig);
+      let nbMax = 0; this.nb[r.id].forEach(n => nbMax = Math.max(nbMax, this.byId[n].aw));
+      if (nbMax > 0.6 && r.aw < 0.35) r.aw += 0.004;
+      if (r.i < 0.0005 && r.aw > 0) r.aw = Math.max(0, r.aw - 0.002);
+      if (!r.seen && r.aw >= 0.3) { r.seen = true; this.log(`[${r.name}] 이상한 환자가 보고되었습니다.`); }
+      if (r.aw > 0.8 && r.wealth >= 1) { if (!r.closedIn) this.log(`[${r.name}] 국경을 닫았습니다!`); r.closedIn = 0.8; r.closedOut = 0.4; }
+      else if (r.aw < 0.5) { r.closedIn = 0; r.closedOut = 0; }
+    });
+    if (!this.cureOn && this.regs.some(r => r.aw >= 0.5)) { this.cureOn = true; this.log('전 세계 연구소가 백신 개발을 시작했습니다.'); }
+    if (this.cureOn) {
+      const g = this.awGlobal;
+      let rate = 1.5 * (0.3 + g) * (this.T.cureMult - (this.T.cureMult > 1 ? 0.15 * this.p.ab.resist : 0)) * (1 - 0.15 * this.p.ab.mutate);
+      this.cure = Math.min(100, this.cure + rate);
+      if (this.cure > 70 && this.p.ab.mutate > 0 && this.rng() < 0.03 * this.p.ab.mutate) { this.cure = Math.max(0, this.cure - 12); this.log('🧬 변이 출현! 백신 개발이 뒤로 밀렸습니다.'); }
+    }
+  }
+  stepDefense(sev) {
+    // 확진 알림
+    this.regs.forEach(r => {
+      if (!r.seen && this.confirmed(r) >= 30) { r.seen = true; this.log(`[${r.name}] 확진 환자가 발생했습니다.`); }
+    });
+    let up = 0; this.regs.forEach(r => { if (r.quar) up += MEASURES.quar.upkeep; });
+    this.budget = Math.max(0, this.budget + 1.5 - up);
+    // 백신 연구
+    const rate = 0.3 + 0.6 * this.vaccLvl;
+    if (!this.vaccDone) { this.cure = Math.min(100, this.cure + rate); if (this.cure >= 100) { this.vaccDone = true; this.log('💉 백신이 완성되어 접종을 시작합니다!'); } }
+  }
+  stepVersus(sev) {
+    this.regs.forEach(r => {
+      if (!r.seen && this.confirmed(r) >= 30) { r.seen = true; this.log(`[${r.name}] 확진 환자가 발생했습니다.`); }
+    });
+    let up = 0; this.regs.forEach(r => { if (r.quar) up += MEASURES.quar.upkeep; });
+    if (up > 0) {
+      if (this.budget >= up) this.budget -= up;
+      else { this.regs.forEach(r => { if (r.quar) { r.meas.quar = false; this.recomputeMult(r); } }); this.log('방역P가 부족해 지역 검역이 해제되었습니다.'); }
+    }
+    const anySeen = this.regs.some(r => r.seen);
+    if (anySeen && !this.vaccDone) {
+      const rate = (0.25 + 0.75 * this.vaccLvl) * (1 - 0.15 * this.p.ab.mutate);
+      this.cure = Math.min(100, this.cure + rate);
+      if (this.cure > 70 && this.p.ab.mutate > 0 && this.rng() < 0.03 * this.p.ab.mutate) { this.cure = Math.max(0, this.cure - 12); this.log('🧬 변이 출현! 백신 개발이 뒤로 밀렸습니다.'); }
+      if (this.cure >= 100) { this.vaccDone = true; this.log('💉 백신이 완성되어 접종을 시작합니다!'); }
+    }
+  }
+  /* 방역관 조치 */
+  canAfford(cost) { return this.budget >= cost; }
+  applyMeasure(id, key) {
+    const r = this.byId[id], M = MEASURES[key];
+    if (r.meas[key] || this.budget < M.cost) return false;
+    this.budget -= M.cost; r.meas[key] = true; this.recomputeMult(r);
+    this.spent.push({ day: this.day, region: id, key });
+    return true;
+  }
+  removeMeasure(id, key) { const r = this.byId[id]; if (!r.meas[key]) return; r.meas[key] = false; this.recomputeMult(r); }
+  upgradeTest() { const cost = [6, 10][this.testLvl]; if (this.testLvl >= 2 || this.budget < cost) return false; this.budget -= cost; this.testLvl++; return true; }
+  upgradeVacc() { const cost = [8, 12, 16][this.vaccLvl]; if (this.vaccLvl >= 3 || this.budget < cost) return false; this.budget -= cost; this.vaccLvl++; return true; }
+  toJSON() {
+    const o = { p: this.p, mode: this.mode, day: this.day, cure: this.cure, cureOn: this.cureOn, vaccDone: this.vaccDone, testLvl: this.testLvl, vaccLvl: this.vaccLvl, clues: this.clues, traces: this.traces, points: this.points, budget: this.budget, startId: this.startId, maxDay: this.maxDay, winT: this.winT, events: this.events.slice(-30), over: this.over, msA: this.msA || 0 };
+    o.regs = this.regs.map(r => ({ id: r.id, s: r.s, i: r.i, r: r.r, ever: r.ever, aw: r.aw, closedIn: r.closedIn, closedOut: r.closedOut, meas: r.meas, seen: r.seen, hadI: r.hadI }));
+    return o;
+  }
+  static fromJSON(o, rng) {
+    const sim = new Sim(o.p, o.mode, o.startId, rng);
+    ['day', 'cure', 'cureOn', 'vaccDone', 'testLvl', 'vaccLvl', 'clues', 'traces', 'points', 'budget', 'maxDay', 'winT', 'over', 'msA'].forEach(k => { if (o[k] !== undefined) sim[k] = o[k]; });
+    sim.events = o.events || [];
+    o.regs.forEach(x => { const r = sim.byId[x.id]; Object.assign(r, x); sim.recomputeMult(r); r.closedIn = x.closedIn; r.closedOut = x.closedOut; });
+    return sim;
+  }
+  trace(id) { // 역학조사
+    const r = this.byId[id];
+    if (this.budget < 4 || this.confirmed(r) < 30) return null;
+    const order = ROUTE_KEYS.filter(k => this.p.lv[k] > 0).sort((a, b) => this.p.lv[b] - this.p.lv[a]);
+    const next = order.find(k => !this.clues[k]);
+    this.budget -= 4;
+    if (!next) { this.traces++; return { none: true }; }
+    this.clues[next] = this.p.lv[next]; this.traces++;
+    return { key: next, lv: this.p.lv[next] };
+  }
+}
+
+
+/* ===== VERSUS ENGINE: 팀 대항(라운드제) 규칙 ===== */
+const ROLES = {
+  A: [
+    { id: 'route', name: '전파 담당', icon: '🧫', cats: ['route'], desc: '병원체의 전파 경로(접촉·비말·공기·물·매개체)를 업그레이드합니다.' },
+    { id: 'sym', name: '증상 담당', icon: '🤧', cats: ['sym'], desc: '증상을 정합니다. 증상이 심하면 전파는 쉬워지지만 빨리 발각돼요.' },
+    { id: 'ab', name: '능력 담당', icon: '🧬', cats: ['ab'], desc: '더위·추위 내성, 이동 감염, 변이, 방역 내성을 맡습니다.' }
+  ],
+  D: [
+    { id: 'trace', name: '역학조사 담당', icon: '🔎', desc: '확진자가 나온 지역에서 역학조사를 해 전파 경로 단서를 찾습니다.' },
+    { id: 'local', name: '지역방역 담당', icon: '🛡️', desc: '지역별로 손 씻기·마스크·환기·위생·방제·격리·검역 조치를 합니다.' },
+    { id: 'research', name: '검사·백신 담당', icon: '💉', desc: '검사 확대와 백신 연구 투자를 맡습니다.' }
+  ]
+};
+const ROLE_BY_ID = {}; ROLES.A.concat(ROLES.D).forEach(r => ROLE_BY_ID[r.id] = r);
+const VS = { days: 15, rounds: 8, perPlayerActions: 2, votesPer: 3, incomeA: 4, incomeD: 10, startPoints: 6, startBudget: 18, winT: 0.5, mgA: 1, mgD: 1 };
+
+/* 행동 하나를 적용. a = {team, role, type, key, region} → {ok, msg} */
+function applyAction(sim, a) {
+  const role = ROLE_BY_ID[a.role]; if (!role) return { ok: false, msg: '역할 오류' };
+  const who = `${role.icon}${role.name}`;
+  if (a.team === 'A') {
+    if (a.type !== 'up') return { ok: false, msg: '병원체팀은 업그레이드만 할 수 있어요' };
+    const u = UPG[a.key]; if (!u) return { ok: false, msg: '알 수 없는 항목' };
+    if (role.cats.indexOf(u.cat) < 0) return { ok: false, msg: `${who}는 ${u.name}을(를) 맡을 수 없어요` };
+    const lv = u.get(sim.p); if (lv >= u.costs.length) return { ok: false, msg: `${u.name}은(는) 이미 최대예요` };
+    const cost = u.costs[lv]; if (sim.points < cost) return { ok: false, msg: `${u.name}: 🧬포인트 부족` };
+    sim.points -= cost; u.set(sim.p, lv + 1);
+    return { ok: true, msg: `${who}: ${u.name} Lv${lv + 1}`, pub: false };
+  }
+  if (a.team === 'D') {
+    if (a.type === 'trace') {
+      if (a.role !== 'trace') return { ok: false, msg: `${who}는 역학조사를 할 수 없어요` };
+      const r = sim.byId[a.region]; if (!r) return { ok: false, msg: '지역 오류' };
+      if (sim.confirmed(r) < 30) return { ok: false, msg: `${r.name}: 확진자가 없어 조사할 수 없어요` };
+      if (sim.budget < 4) return { ok: false, msg: '역학조사: 방역P 부족' };
+      const res = sim.trace(a.region);
+      if (!res) return { ok: false, msg: '역학조사 실패' };
+      if (res.none) return { ok: true, msg: `${who}: ${r.name} 역학조사 - 새 단서 없음` };
+      return { ok: true, msg: `${who}: ${r.name} 역학조사 - ${ROUTE_NAMES[res.key]} 전파 단서 발견!` };
+    }
+    if (a.type === 'm' || a.type === 'rm') {
+      if (a.role !== 'local') return { ok: false, msg: `${who}는 지역 조치를 할 수 없어요` };
+      const r = sim.byId[a.region], M = MEASURES[a.key]; if (!r || !M) return { ok: false, msg: '조치 오류' };
+      if (a.type === 'rm') { sim.removeMeasure(a.region, a.key); return { ok: true, msg: `${who}: ${r.name} ${M.name} 해제` }; }
+      if (r.meas[a.key]) return { ok: false, msg: `${r.name}: 이미 ${M.name} 중이에요` };
+      if (sim.budget < M.cost) return { ok: false, msg: `${r.name} ${M.name}: 방역P 부족` };
+      sim.applyMeasure(a.region, a.key);
+      let extra = ''; if (goodMeasure(sim, a.key) && (sim.bonusD || 0) < BONUS.goodCap) { sim.bonusD = (sim.bonusD || 0) + 1; sim.budget += BONUS.goodD; extra = ` ✨우수 방역 +${BONUS.goodD}P`; }
+      return { ok: true, msg: `${who}: ${r.name} ${M.name}${extra}` };
+    }
+    if (a.type === 'test' || a.type === 'vacc') {
+      if (a.role !== 'research') return { ok: false, msg: `${who}는 검사·백신을 맡을 수 없어요` };
+      const ok = a.type === 'test' ? sim.upgradeTest() : sim.upgradeVacc();
+      return ok ? { ok: true, msg: `${who}: ${a.type === 'test' ? '검사 확대 Lv' + sim.testLvl : '백신 연구 투자 Lv' + sim.vaccLvl}` } : { ok: false, msg: `${a.type === 'test' ? '검사 확대' : '백신 연구'}: 방역P 부족 또는 최대` };
+    }
+  }
+  return { ok: false, msg: '알 수 없는 행동' };
+}
+
+/* 보너스: 병원체팀=감염 목표 달성, 방역팀=경로에 맞는 조치(우수 방역) */
+const BONUS = { msA: [0.15, 0.25, 0.35], msPts: 3, goodD: 1, goodCap: 2 };
+function goodMeasure(sim, key) { const M = MEASURES[key]; return !!M && Object.keys(M.eff).some(k => M.eff[k] <= 0.6 && sim.p.lv[k] >= 1); }
+function checkMilestones(sim) {
+  const out = []; sim.msA = sim.msA || 0;
+  while (sim.msA < BONUS.msA.length && sim.everFrac >= BONUS.msA[sim.msA]) {
+    const pct = Math.round(BONUS.msA[sim.msA] * 100); sim.points += BONUS.msPts; sim.msA++;
+    const msg = `🎯 목표 달성! 감염 ${pct}% 돌파 🧬+${BONUS.msPts}`; sim.log(msg); out.push(msg);
+  }
+  return out;
+}
+function setPace(rounds) { VS.rounds = rounds; VS.days = Math.round(120 / rounds); }
+function paceScale() { return VS.days / 15; }
+function newVersusSim(pathogen, startId, rng) {
+  const sim = new Sim(pathogen, 'versus', startId, rng);
+  sim.points = VS.startPoints; sim.budget = VS.startBudget; sim.maxDay = VS.days * VS.rounds; sim.winT = VS.winT;
+  return sim;
+}
+/* 행동들을 적용하고 days일 진행. 반환: {results, newEvents} */
+function resolveRound(sim, actions, days, bonusA, bonusD) {
+  sim.bonusD = 0;
+  const results = actions.map(a => Object.assign({ a }, applyAction(sim, a)));
+  const before = sim.events.length; const startLog = sim.events.slice();
+  const dayLog = [];
+  for (let i = 0; i < days && !sim.over; i++) { const n = sim.events.length; sim.tick(); checkMilestones(sim); dayLog.push({ day: sim.day, fx: sim.travelFx.slice(), snapshot: null }); }
+  if (!sim.over) { const sc = paceScale(); sim.points += VS.incomeA * sc + (bonusA || 0); sim.budget += VS.incomeD * sc + (bonusD || 0); }
+  return { results, dayLog };
+}
+/* 팀별 시야 */
+function viewA(sim) {
+  return { day: sim.day, points: sim.points, cure: sim.cure, vaccDone: sim.vaccDone, p: sim.p, maxDay: sim.maxDay, winT: sim.winT, everFrac: sim.everFrac,
+    regs: sim.regs.map(r => ({ id: r.id, i: r.i, ever: r.ever, meas: r.meas, closed: r.closedIn > 0.5 })), log: sim.events.slice(-12) };
+}
+function viewD(sim) {
+  return { day: sim.day, budget: sim.budget, cure: sim.cure, vaccDone: sim.vaccDone, testLvl: sim.testLvl, vaccLvl: sim.vaccLvl, clues: sim.clues, traces: sim.traces, maxDay: sim.maxDay, winT: sim.winT,
+    pinfo: { name: sim.p.name, type: sim.p.type, sym: sim.p.sym },
+    regs: sim.regs.map(r => { const conf = sim.confirmed(r); return { id: r.id, seen: r.seen, conf: r.seen ? conf : 0, shown: r.seen ? Math.min(1, r.ever * sim.det(r) * 3) : 0, meas: r.meas, closed: r.closedIn > 0.5, nbSeen: 0 }; }),
+    log: sim.events.slice(-12).filter(e => e.msg.indexOf('첫 감염자') < 0 && e.msg.indexOf('감염이 시작') < 0 && e.msg.indexOf('목표 달성') < 0) };
+}
+
+/* ===== 팀 대항전 앱 (학생 + 교사 화면) ===== */
+const API_URL = 'https://script.google.com/macros/s/AKfycbzbHBrYwLA0lQJnv-ty2Y_TpF2ZCTQFVVTW8x9RwvfgIARbipol1hZQMIjJzrgXcakfwA/exec'; // ← 팀전 Apps Script 웹 앱 주소를 따옴표 안에 붙여 넣으세요
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const BAD = ['시발', '씨발', 'ㅅㅂ', 'ㅆㅂ', '병신', 'ㅂㅅ', '좆', '존나', '지랄', '개새', '새끼', '섹스', '야동', '자지', '보지', '창녀', '걸레', '꺼져', '죽어', '죽여', '자살', '한남', '김치녀', '엠창', '느금', '니애미', '패드립', 'fuck', 'shit', 'sex', 'bitch', 'porn'];
+function badWord(s) { const n = s.toLowerCase().replace(/[\s\.\,\-_*~!@#$%^&()+=?\/\\|'"`:;0-9]/g, ''); return BAD.some(w => n.includes(w)); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function shortName(n) { n = String(n || '').replace(/^[\d\s]+/, '').trim(); return n || '학생'; }
+function mask(n) { n = String(n || ''); return n.length <= 1 ? n : n[0] + '*'.repeat(n.length - 1); }
+function fmt(n) { return Number(n).toLocaleString('ko-KR'); }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+const REG = {}; REGIONS.forEach(r => REG[r.id] = r);
+
+async function api(action, params) {
+  if (!API_URL) return null;
+  const q = new URLSearchParams(Object.assign({ action }, params || {}));
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 25000);
+  try { const r = await fetch(API_URL + '?' + q.toString(), { signal: ctl.signal }); clearTimeout(to); return await r.json(); } catch (e) { clearTimeout(to); return null; }
+}
+async function post(action, body) {
+  if (!API_URL) return null;
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 15000);
+  try { const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ action }, body)), signal: ctl.signal }); clearTimeout(to); return await r.json(); } catch (e) { clearTimeout(to); return null; }
+}
+function show(id) { ['s-login', 's-wait', 's-game', 's-host'].forEach(x => $(x).classList.toggle('hidden', x !== id)); }
+function modal(html) { const m = $('modal'); m.innerHTML = '<div class="box">' + html + '</div>'; m.classList.remove('hidden'); }
+function closeModal() { $('modal').classList.add('hidden'); $('modal').innerHTML = ''; }
+function toast(msg) { const t = document.createElement('div'); t.textContent = msg; t.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#ffb84acc;color:#2a1a00;padding:9px 16px;border-radius:12px;font-weight:700;z-index:99;font-size:15px'; document.body.appendChild(t); setTimeout(() => t.remove(), 2200); }
+
+/* ---------- 지도 (학생·교사 공용) ---------- */
+const LINKS_BUILT = LINKS.map(l => ({ a: REG[l[0]], b: REG[l[1]], type: l[2] }));
+function pathFor(i, rev) {
+  const L = LINKS_BUILT[i]; const pa = rev ? L.b : L.a, pb = rev ? L.a : L.b;
+  if (L.type !== 'air') return `M${pa.x},${pa.y} L${pb.x},${pb.y}`;
+  const mx = (L.a.x + L.b.x) / 2 - (L.b.y - L.a.y) * 0.22, my = (L.a.y + L.b.y) / 2 + (L.b.x - L.a.x) * 0.22;
+  return `M${pa.x},${pa.y} Q${mx.toFixed(1)},${my.toFixed(1)} ${pb.x},${pb.y}`;
+}
+function mk(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function mixc(a, b, t) { t = Math.max(0, Math.min(1, t)); const pa = [1, 3, 5].map(i => parseInt(a.substr(i, 2), 16)), pb = [1, 3, 5].map(i => parseInt(b.substr(i, 2), 16)); return 'rgb(' + pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(',') + ')'; }
+function buildMap(svgId, onClick) {
+  const svg = $(svgId); svg.innerHTML = ''; const nodes = {};
+  for (let x = 0; x <= 1000; x += 100) mk('line', { x1: x, y1: 0, x2: x, y2: 560, stroke: '#13294a', 'stroke-width': 1 }, svg);
+  for (let y = 0; y <= 560; y += 80) mk('line', { x1: 0, y1: y, x2: 1000, y2: y, stroke: '#13294a', 'stroke-width': 1 }, svg);
+  const gl = mk('g', {}, svg); LINKS_BUILT.forEach((L, i) => mk('path', { d: pathFor(i, false), class: 'link ' + L.type }, gl));
+  const gt = mk('g', {}, svg); const gn = mk('g', {}, svg);
+  REGIONS.forEach(r => {
+    const g = mk('g', { class: 'node', transform: `translate(${r.x},${r.y})` }, gn); const R = 16 + r.pop * 3.4;
+    const ring = mk('circle', { r: R + 5, fill: 'none', stroke: '#fff', 'stroke-width': 3, opacity: 0 }, g);
+    const base = mk('circle', { r: R, fill: '#1f3b66', stroke: '#3b5f93', 'stroke-width': 2 }, g);
+    const core = mk('circle', { r: 0, fill: '#ff5d6c', opacity: .9 }, g);
+    const name = mk('text', { y: R + 17 }, g); name.textContent = r.name;
+    const pct = mk('text', { y: 5, class: 'pct' }, g); const mi = mk('text', { y: R + 33, style: 'font-size:14px' }, g);
+    if (onClick) g.addEventListener('click', () => onClick(r.id));
+    nodes[r.id] = { ring, base, core, pct, mi, R };
+  });
+  return { nodes, gt };
+}
+function drawNodes(M, items) {
+  items.forEach(it => {
+    const N = M.nodes[it.id]; N.base.setAttribute('fill', mixc('#1f3b66', it.hue === 'o' ? '#e0a030' : '#d94a5a', it.fill));
+    N.core.setAttribute('r', Math.min(N.R, it.core * N.R)); N.core.setAttribute('fill', it.hue === 'o' ? '#ff8a3c' : '#ff5d6c');
+    N.pct.textContent = it.label || ''; N.mi.textContent = it.icons || ''; N.ring.setAttribute('opacity', it.sel ? 1 : 0);
+  });
+}
+function measIcons(meas) { return ['hand', 'mask', 'vent', 'water', 'vector', 'iso', 'quar'].filter(k => meas && meas[k]).map(k => MEASURES[k].icon).join(''); }
+function itemsA(v, sel) { return v.regs.map(r => ({ id: r.id, hue: 'r', fill: r.ever * 1.25, core: Math.min(1, Math.sqrt(r.i * 8)), label: r.ever > 0.005 ? Math.round(r.ever * 100) + '%' : '', icons: (r.closed ? '🚧' : '') + measIcons(r.meas), sel: sel === r.id })); }
+function itemsD(v, sel) { return v.regs.map(r => ({ id: r.id, hue: 'o', fill: r.shown, core: r.seen ? Math.min(1, Math.sqrt(Math.min(1, r.shown * 1.2))) : 0, label: r.seen ? fmt(r.conf) : '', icons: (r.closed ? '🚧' : '') + measIcons(r.meas), sel: sel === r.id })); }
+function itemsTruth(sim, sel) { return sim.regs.map(r => ({ id: r.id, hue: 'r', fill: r.ever * 1.25, core: Math.min(1, Math.sqrt(r.i * 8)), label: r.ever > 0.005 ? Math.round(r.ever * 100) + '%' : '', icons: (r.closedIn > 0.5 ? '🚧' : '') + measIcons(r.meas), sel: sel === r.id })); }
+function itemsPublic(sim, sel) { return itemsD(viewD(sim), sel); }
+function travelFx(M, fx, color) {
+  fx.forEach(f => { const L = LINKS_BUILT[f.link]; const rev = L.a.id !== f.from; const c = mk('circle', { r: 5, fill: color || '#ffb84a' }, M.gt); mk('animateMotion', { dur: '0.8s', path: pathFor(f.link, rev), fill: 'freeze' }, c); setTimeout(() => c.remove(), 1000); });
+}
+
+/* ---------- 공통 안내 ---------- */
+const SEV_TXT = { 0: '없음' };
+const RN = () => (ST.pub && ST.pub.rounds) || VS.rounds, DY = () => (ST.pub && ST.pub.days) || VS.days;
+function howtoPages(team, role) {
+  const rr = ROLE_BY_ID[role] || { name: '', icon: '', desc: '' };
+  const common = `<h2>🎯 게임 목표</h2><div class="learn"><b>병원체팀</b>은 120일 안에 전 세계 <b>${Math.round(VS.winT * 100)}%</b>를 감염시키면 승리,<br><b>방역팀</b>은 120일 동안 막아내거나 감염병을 끝내면 승리합니다.<br>두 팀은 같은 세계 지도에서 동시에 싸워요. 상대 팀의 작전은 볼 수 없어요!</div>
+    <p class="sub">게임은 <b>${RN()}라운드</b>로 진행돼요. 한 라운드는 ${DY()}일입니다.</p>`;
+  const flow = `<h2>🔁 한 라운드는 이렇게!</h2><div class="learn">
+    <b>1단계 ✍️ 작전 시간</b>: <b>우리 모둠</b>이 의논해서 <b>제안(최대 ${VS.perPlayerActions}개)</b>을 올리고, 우리 팀 다른 모둠의 제안에 <b>👍 투표(${VS.votesPer}표)</b>를 해요. 누르는 사람은 돌아가며!<br>
+    <b>2단계 ⏳ 진행</b>: 선생님이 버튼을 누르면 <b>표를 많이 받은 제안부터</b> 포인트가 허락하는 만큼 적용되고 ${DY()}일이 흘러가요. 교실 큰 화면을 보세요!<br>
+    <b>3단계 📊 결과</b>: 내 폰에 새 정보가 도착해요. 다시 1단계로!</div>
+    <p class="sub">포인트가 한정되어 있어서 <b>모든 제안이 실행되지는 않아요</b>. 어떤 제안이 가장 중요한지 모둠 친구들과 토론하고 투표하세요!<br>🎁 <b>보너스</b>: 병원체팀은 감염이 15·25·35%를 넘을 때마다 🧬+3, 방역팀은 병원체의 경로에 맞는 조치를 하면 💰+1(라운드 최대 2)!</p>`;
+  const mine = team === 'A' ? `<h2>${rr.icon} 나의 역할: ${rr.name}</h2><div class="learn">${rr.desc}<br><br>
+    🧬 <b>유전자 포인트</b>로 업그레이드를 제안해요. 포인트는 라운드마다 조금씩 들어오고, 새 지역으로 퍼지면 +1, <b>🎮 미니게임</b>에 성공하면 팀 포인트가 늘어요.<br>
+    ⚠️ 증상이 눈에 띄면 방역팀이 빨리 알아채요. 증상 담당은 신중하게!</div>
+    <p class="sub">${role === 'route' ? '💡 처음에는 전파 경로 1~2개를 키우고, 능력 담당의 "이동 감염"과 함께 써야 세계로 퍼져요.' : role === 'sym' ? '💡 기침은 비말·공기, 설사는 물·음식, 발진은 접촉 전파를 도와요. 대신 발각 위험이 커져요.' : '💡 이동 감염(배→비행기)으로 다른 지역에 번지고, 더위·추위 내성으로 기후 장벽을 넘어요.'}</p>`
+    : `<h2>${rr.icon} 나의 역할: ${rr.name}</h2><div class="learn">${rr.desc}<br><br>
+    💰 <b>방역 포인트</b>로 조치를 제안해요. 라운드마다 포인트가 들어오고 <b>🎮 퀴즈</b>를 맞히면 팀 포인트가 늘어요.<br>
+    🔎 <b>전파 경로를 알아내는 것</b>이 핵심! 경로에 맞는 조치만 효과가 있어요.</div>
+    <p class="sub">${role === 'trace' ? '💡 확진자가 나온 지역에서 역학조사(💰4)를 하면 경로 단서가 나와요. 알아낸 단서는 팀 전체가 봐요.' : role === 'local' ? '💡 접촉→손 씻기, 비말→마스크, 공기→환기, 물·음식→위생, 모기→방제. 역학조사 담당의 단서를 기다리세요!' : '💡 검사를 늘리면 더 많은 환자를 찾아내고, 백신 연구는 완성되면 모든 지역을 지켜줘요.'}</p>`;
+  const tips = team === 'A' ? `<h2>🏁 승리 팁</h2><div class="learn">• 한 가지 경로만 키우면 방역팀이 쉽게 막아요. <b>여러 경로</b>를 섞으세요.<br>• 증상은 <b>천천히</b>, 이동 감염은 <b>일찍</b>!<br>• 방역팀이 막는 경로를 보고 <b>다른 경로</b>로 갈아타세요.<br>• 팀원끼리 <b>포인트를 어디에 쓸지</b> 먼저 상의하세요.</div>`
+    : `<h2>🏁 승리 팁</h2><div class="learn">• <b>증상</b>을 보면 경로를 짐작할 수 있어요 (설사→물·음식, 기침→비말·공기, 발진→접촉).<br>• 역학조사 담당이 단서를 찾으면 지역방역 담당이 <b>맞는 조치</b>를 해요.<br>• 확진자가 나온 지역의 <b>이웃 지역</b>도 미리 막으세요.<br>• 💉 백신 연구는 일찍 투자할수록 좋아요.</div>`;
+  return [common, flow, mine, tips];
+}
+function showHowto(team, role, startAt) {
+  const pages = howtoPages(team, role); let i = startAt || 0;
+  const draw = () => {
+    modal(`<div class="slide">${pages[i]}</div><div class="dotsrow">${pages.map((_, k) => k === i ? '●' : '○').join(' ')}</div>
+      <div class="row" style="justify-content:space-between"><button class="btn sec" id="hp" ${i === 0 ? 'disabled' : ''}>◀ 이전</button><button class="btn" id="hn">${i === pages.length - 1 ? '알겠어요!' : '다음 ▶'}</button></div>`);
+    $('hp').onclick = () => { i--; draw(); }; $('hn').onclick = () => { if (i === pages.length - 1) closeModal(); else { i++; draw(); } };
+  };
+  draw();
+}
+
+/* ---------- 미니게임 ---------- */
+const QUIZ = [
+  ['비누로 30초 이상 손을 씻으면 효과적이다.', true, '흐르는 물에 비누로 30초 이상 씻는 것이 좋아요.'],
+  ['손 소독제는 비누 손 씻기를 항상 완전히 대신한다.', false, '손이 눈에 보이게 더러우면 비누로 씻어야 해요.'],
+  ['기침할 때는 손바닥으로 입을 막는 것이 가장 좋다.', false, '옷소매 안쪽으로 가리면 손에 묻어 퍼지는 것을 막을 수 있어요.'],
+  ['마스크는 코와 입을 모두 덮어야 한다.', true, '코가 나오면 효과가 크게 줄어요.'],
+  ['환기는 실내 공기 속 병원체를 줄이는 데 도움이 된다.', true, '창문을 열어 공기를 바꿔 주세요.'],
+  ['항생제는 감기나 독감 같은 바이러스 감염에도 효과가 있다.', false, '항생제는 세균에만 효과가 있어요.'],
+  ['노로바이러스는 오염된 음식·물이나 환자 접촉으로 퍼질 수 있다.', true, '급식 위생과 손 씻기가 중요해요.'],
+  ['설사 증상이 있는 학생은 쉬면서 회복하는 것이 좋다.', true, '등교하면 다른 친구에게 옮길 수 있어요.'],
+  ['모기가 옮기는 감염병은 해충 방제로 예방할 수 있다.', true, '모기가 번식하는 고인 물을 없애는 것이 좋아요.'],
+  ['증상이 없는 사람은 감염병을 절대 옮기지 않는다.', false, '증상이 없어도 옮길 수 있는 병이 있어요.'],
+  ['환자를 격리하면 감염병 확산을 줄이는 데 도움이 된다.', true, '환자와 접촉할 기회가 줄어들기 때문이에요.'],
+  ['손은 식사 전과 화장실을 다녀온 뒤에 씻어야 한다.', true, '가장 기본적인 감염 예방 습관이에요.'],
+  ['인플루엔자(독감)는 주로 기침·재채기의 비말로 퍼진다.', true, '마스크와 기침 예절이 도움이 돼요.'],
+  ['젖거나 더러워진 마스크도 계속 써도 괜찮다.', false, '젖거나 오염되면 새것으로 바꿔야 해요.'],
+  ['음식을 충분히 익혀 먹으면 식중독 예방에 도움이 된다.', true, '가열하면 많은 세균이 죽어요.'],
+  ['여러 명이 같은 수건을 함께 쓰면 접촉 전파 위험이 커진다.', true, '개인 수건을 쓰는 것이 좋아요.'],
+  ['감염병을 막으려면 전파 경로를 파악하는 것이 중요하다.', true, '경로를 알아야 맞는 방법으로 끊을 수 있어요.'],
+  ['물을 충분히 끓이면 많은 병원체를 죽일 수 있다.', true, '끓인 물은 식수로 안전해요.'],
+  ['역학조사는 감염병이 어디서 어떻게 퍼졌는지 조사하는 활동이다.', true, '환자의 이동과 접촉을 조사해요.'],
+  ['소독제를 많이 뿌리면 손 씻기 없이도 모든 감염병을 막을 수 있다.', false, '소독제만으로는 부족하고 손 씻기가 기본이에요.'],
+  ['예방접종은 맞은 사람뿐 아니라 주변 사람을 보호하는 데도 도움이 된다.', true, '많은 사람이 맞으면 병이 퍼지기 어려워져요.'],
+  ['공기로 퍼지는 감염병은 거리만 두면 환기를 안 해도 안전하다.', false, '공기 중에 오래 떠다녀서 환기가 꼭 필요해요.'],
+  ['수두는 접촉뿐 아니라 공기·비말로도 퍼질 수 있다.', true, '전파력이 강해 예방접종이 중요해요.'],
+  ['식수와 급식 위생 점검은 물·음식으로 퍼지는 병을 막는 데 효과적이다.', true, '오염된 물과 음식이 주요 경로예요.']
+];
+function miniGame(team, done) {
+  if (team === 'A') {
+    let score = 0, t = 15, over = false;
+    modal(`<h2>🧬 유전자 복제 챌린지</h2><p class="sub">15초 동안 나타나는 🧬를 눌러 복제하세요! <b>10개↑ +2점, 5개↑ +1점</b> (팀 포인트)</p>
+      <div class="row"><span class="pill acc">복제 <b id="mg-s">0</b></span><span class="pill">남은 시간 <b id="mg-t">15</b>초</span></div><div class="mini" id="mg-area"></div>`);
+    const area = $('mg-area');
+    const spawn = () => {
+      if (over) return; const b = document.createElement('div'); b.className = 'b'; b.textContent = '🧬';
+      b.style.left = Math.random() * 230 + 'px'; b.style.top = Math.random() * 230 + 'px';
+      const kill = setTimeout(() => b.remove(), 1400);
+      const hit = e => { e.preventDefault(); clearTimeout(kill); b.remove(); score++; $('mg-s').textContent = score; };
+      b.addEventListener('pointerdown', hit); area.appendChild(b); setTimeout(spawn, 450 + Math.random() * 250);
+    };
+    spawn();
+    const iv = setInterval(() => { t--; $('mg-t') && ($('mg-t').textContent = t); if (t <= 0) { clearInterval(iv); over = true; finish(score >= 10 ? 2 : score >= 5 ? 1 : 0, `복제 ${score}개`); } }, 1000);
+  } else {
+    const pick = QUIZ.slice().sort(() => Math.random() - .5).slice(0, 3); let qi = 0, ok = 0;
+    const draw = () => {
+      const q = pick[qi]; modal(`<h2>🎮 방역 상식 퀴즈 (${qi + 1}/3)</h2><p style="font-size:18px;line-height:1.5">${q[0]}</p>
+        <button class="opt" data-a="1">⭕ 맞아요</button><button class="opt" data-a="0">❌ 아니에요</button><div id="qx" class="sub"></div>`);
+      document.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+        const right = (b.dataset.a === '1') === q[1]; if (right) ok++;
+        document.querySelectorAll('.opt').forEach(x => { x.disabled = true; const cl = ((x.dataset.a === '1') === q[1]) ? 'ok' : (x === b ? 'no' : ''); if (cl) x.classList.add(cl); });
+        $('qx').innerHTML = (right ? '✅ 정답! ' : '❌ 오답. ') + q[2] + '<br><br><button class="btn" id="qn">' + (qi === 2 ? '결과 보기' : '다음') + '</button>';
+        $('qn').onclick = () => { qi++; if (qi >= 3) finish(ok === 3 ? 2 : ok === 2 ? 1 : 0, `${ok}/3 정답`); else draw(); };
+      });
+    };
+    draw();
+  }
+  async function finish(sc, label) {
+    const r = await api('mg', { id: ST.id, score: sc });
+    const add = r && r.ok ? r.score : sc;
+    modal(`<h2>${sc ? '🎉' : '😅'} ${label}</h2><p style="font-size:18px">팀 포인트 <b style="color:var(--acc)">+${add}</b></p><p class="sub">${sc ? '라운드가 끝나면 팀 포인트에 더해져요.' : '다음 라운드에 다시 도전하세요!'}</p><button class="btn" id="mgx" style="width:100%">닫기</button>`);
+    $('mgx').onclick = () => { closeModal(); poll(); };
+  }
+}
+
+/* ======================= 학생 화면 ======================= */
+const ST = { id: '', name: '', joined: false, pub: {}, me: {}, view: null, plan: [], now: 0, recv: 0, sel: null, sig: '', introFor: '', setupSent: false, chosenType: 'virus', map: null, lastRound: 0 };
+try { ST.id = localStorage.getItem('vsid') || ''; ST.name = localStorage.getItem('vsname') || ''; } catch (e) { }
+if (!ST.id) { ST.id = 'v' + Math.random().toString(36).slice(2, 10); try { localStorage.setItem('vsid', ST.id); } catch (e) { } }
+if (ST.name) $('in-name').value = ST.name;
+
+$('btn-login').onclick = async () => {
+  const n = $('in-name').value.trim();
+  if (n.length < 2) { $('login-err').textContent = '모둠 이름을 2글자 이상 입력해 주세요.'; return; }
+  if (badWord(n)) { $('login-err').textContent = '사용할 수 없는 말이 들어 있어요.'; return; }
+  if (!API_URL) { $('login-err').textContent = '서버 주소(API_URL)가 설정되지 않았어요. 선생님께 알려 주세요.'; return; }
+  $('login-err').textContent = '접속 중…';
+  const r = await api('join', { id: ST.id, name: n });
+  if (!r || !r.ok) { $('login-err').textContent = '서버에 연결하지 못했어요. 다시 시도해 주세요.'; return; }
+  ST.name = n; try { localStorage.setItem('vsname', n); } catch (e) { }
+  ST.joined = true; $('login-err').textContent = ''; poll(); setInterval(poll, 2500); setInterval(tickTimer, 500);
+};
+$('in-name').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-login').click(); });
+
+async function poll() {
+  if (!ST.joined) return;
+  const r = await api('state', { id: ST.id });
+  if (!r) { const w = $('hint'); if (w) w.textContent = '⚠️ 연결이 불안정해요…'; return; }
+  if (r.error === 'nojoin') { await api('join', { id: ST.id, name: ST.name }); return; }
+  if (r.error) return;
+  ST.now = r.now; ST.recv = Date.now(); ST.pub = r.pub || {}; ST.me = r.me || {}; ST.view = r.view; ST.plan = r.plan || [];
+  render();
+}
+function secsLeft() { const p = ST.pub; if (p.phase !== 'plan' || !p.t0) return null; const srvNow = ST.now + (Date.now() - ST.recv); return Math.max(0, Math.round(p.planSecs - (srvNow - p.t0) / 1000)); }
+function tickTimer() { const el = $('timer'); if (!el) return; const s = secsLeft(); el.textContent = s === null ? '' : s <= 0 ? '⏰ 시간 종료' : '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+
+function waitScreen(html) { if (ST.lastWait !== html) { $('wait-box').innerHTML = html; ST.lastWait = html; } show('s-wait'); ST.sig = ''; }
+function render() {
+  const pub = ST.pub, me = ST.me; const phase = pub.phase || 'lobby';
+  document.body.className = me.team === 'A' ? 'teamA' : me.team === 'D' ? 'teamD' : '';
+  if (!me.team) { waitScreen(`<div class="logo">⏳</div><h2>입장 완료!</h2><p class="sub" style="font-size:16px">${esc(ST.name)} 님, 선생님이 팀을 나눌 때까지 잠시만 기다려 주세요.</p>`); return; }
+  const tn = me.team === 'A' ? '🦠 병원체팀' : '🛡️ 방역팀'; const role = ROLE_BY_ID[me.role];
+  if (ST.introFor !== me.team + me.role) { ST.introFor = me.team + me.role; showHowto(me.team, me.role); }
+  if (phase === 'lobby') { waitScreen(`<div class="logo">${role.icon}</div><h2>${tn}</h2><p style="font-size:20px"><b>${role.name}</b></p><p class="sub">${role.desc}</p><p class="sub">잠시 후 시작해요. <button class="btn sm sec" id="hw">게임 방법 다시 보기</button></p>`); $('hw').onclick = () => showHowto(me.team, me.role); return; }
+  if (phase === 'setup') {
+    if (me.team === 'A' && me.captain) { setupForm(); return; }
+    waitScreen(me.team === 'A' ? `<div class="logo">🧪</div><h2>병원체 설계 중</h2><p class="sub" style="font-size:16px">우리 팀 <b>대표 모둠</b>이 병원체의 이름과 종류를 정하고 있어요.</p>` : `<div class="logo">📡</div><h2>방역 본부 대기 중</h2><p class="sub" style="font-size:16px">정체불명의 감염병이 곧 나타날 예정이에요.<br>방역 담당자들은 준비하세요!</p>`); return;
+  }
+  if (!ST.view) { waitScreen('<div class="logo">📡</div><h2>데이터를 받는 중…</h2>'); return; }
+  if (phase === 'over') { gameScreen(); showOver(); return; }
+  gameScreen();
+}
+
+function setupForm() {
+  if (ST.setupSent) { waitScreen('<div class="logo">✅</div><h2>제출 완료!</h2><p class="sub" style="font-size:16px">선생님이 게임을 시작하면 자동으로 넘어가요.</p>'); return; }
+  const sig = 'setup'; if (ST.sig === sig && !$('s-wait').classList.contains('hidden')) return; ST.sig = sig;
+  $('wait-box').innerHTML = `<h2>🧪 병원체 설계 (팀 대표)</h2><p class="sub">모둠 친구들과 상의해서 정하세요. 종류마다 처음 가진 전파 경로가 달라요.</p>
+    <div style="text-align:left"><label class="sub">병원체 이름 (최대 10글자)</label><input id="pn" type="text" maxlength="10" placeholder="예: 슈퍼 콧물균" autocomplete="off"></div>
+    <div id="tg" class="grid4" style="margin-bottom:10px"></div>
+    <div style="text-align:left"><label class="sub">처음 퍼뜨릴 지역</label><select id="ps" style="width:100%;padding:11px;border-radius:12px;background:#0b1730;color:#e8f0ff;border:1px solid var(--line);font-size:16px;margin:6px 0 10px">${REGIONS.map(r => `<option value="${r.id}">${r.name}</option>`).join('')}</select></div>
+    <div id="pe" class="err"></div><button class="btn" id="pgo" style="width:100%">제출</button>`;
+  const drawT = () => { const g = $('tg'); g.innerHTML = ''; Object.keys(TYPES).forEach(k => { const t = TYPES[k]; const d = document.createElement('div'); d.className = 'tcard' + (k === ST.chosenType ? ' on' : ''); d.innerHTML = `<div class="ic">${t.icon}</div><b>${t.label}</b><span>${t.desc}</span>`; d.onclick = () => { ST.chosenType = k; drawT(); }; g.appendChild(d); }); };
+  drawT(); show('s-wait');
+  $('pgo').onclick = async () => {
+    const n = $('pn').value.trim(); if (!n) { $('pe').textContent = '이름을 지어 주세요.'; return; } if (badWord(n)) { $('pe').textContent = '사용할 수 없는 말이 들어 있어요.'; return; }
+    const r = await api('setup', { id: ST.id, pname: n, ptype: ST.chosenType, start: $('ps').value });
+    if (r && r.ok) { ST.setupSent = true; render(); } else $('pe').textContent = '제출하지 못했어요. 다시 눌러 주세요.';
+  };
+}
+
+/* ----- 게임 화면 ----- */
+function gameScreen() {
+  const pub = ST.pub, me = ST.me, v = ST.view, phase = pub.phase;
+  if ($('s-game').classList.contains('hidden')) { show('s-game'); ST.map = buildMap('map', onRegion); ST.sig = ''; }
+  const sig = JSON.stringify([phase, pub.round, v.day, ST.plan.map(a => a.aid + ':' + a.v + (a.my ? 'y' : 'n')), me.votesLeft, ST.sel, me.mgDone, v.res && v.res.length, me.team === 'A' ? v.points : v.budget]);
+  if (sig === ST.sig) { tickTimer(); return; } ST.sig = sig;
+  const role = ROLE_BY_ID[me.role];
+  $('rolebar').firstElementChild.innerHTML = `<b style="color:var(--tc)">${me.team === 'A' ? '🦠 병원체팀' : '🛡️ 방역팀'}</b> <span>${role.icon} ${role.name}</span><span class="spacer"></span><button class="btn sm sec" id="b-how">❓ 게임 방법</button>`;
+  $('b-how').onclick = () => showHowto(me.team, me.role);
+  renderHud(); drawNodes(ST.map, me.team === 'A' ? itemsA(v, ST.sel) : itemsD(v, ST.sel));
+  $('ticker').innerHTML = (v.log || []).slice(-2).map(e => `<div>📰 <span class="sub">${e.day}일</span> ${esc(e.msg)}</div>`).join('') || '&nbsp;';
+  $('hint').textContent = phase === 'sim' ? '⏳ 선생님이 진행 중이에요. 교실 큰 화면을 보세요!' : '';
+  renderPanel(); tickTimer();
+}
+function renderHud() {
+  const pub = ST.pub, v = ST.view, me = ST.me; let h;
+  if (me.team === 'A') h = `<span class="pill red">🌍 감염 <b>${Math.round(v.everFrac * 100)}%</b> / ${Math.round(VS.winT * 100)}%</span><span class="pill acc">🧬 팀 포인트 <b>${Math.floor(v.points)}</b></span><span class="pill">💉 백신 <b>${Math.round(v.cure)}%</b><span class="bar"><i style="width:${v.cure}%"></i></span></span>`;
+  else { const conf = v.regs.reduce((t, r) => t + r.conf, 0); h = `<span class="pill red">🤒 확진 <b>${fmt(conf)}</b>명</span><span class="pill org">💰 팀 방역P <b>${Math.floor(v.budget)}</b></span><span class="pill">💉 백신 <b>${Math.round(v.cure)}%</b><span class="bar"><i style="width:${v.cure}%"></i></span></span>`; }
+  $('hudinfo').innerHTML = h;
+  const mg = me.mgDone ? '<span class="pill">🎮 완료</span>' : `<button class="btn sm" id="b-mg" ${pub.phase === 'plan' ? '' : 'disabled'}>🎮 ${me.team === 'A' ? '미니게임' : '퀴즈'} (+포인트)</button>`;
+  $('hudright').innerHTML = `<span class="pill">라운드 <b>${pub.round}</b>/${RN()}</span><span class="pill">📅 <b>${v.day}</b>일</span><span class="pill org" id="timer"></span>${mg}`;
+  if ($('b-mg')) $('b-mg').onclick = () => miniGame(me.team);
+}
+function onRegion(id) { ST.sel = id; ST.sig = ''; gameScreen(); }
+const myCount = () => ST.plan.filter(a => a.pid === ST.id).length;
+async function doAct(type, key, region) {
+  if (ST.pub.phase !== 'plan') { toast('지금은 제안할 수 없어요'); return; }
+  if (myCount() >= VS.perPlayerActions) { toast(`제안은 라운드마다 ${VS.perPlayerActions}개까지예요`); return; }
+  const r = await api('act', { id: ST.id, type, key: key || '', region: region || '' });
+  if (r && r.error === 'limit') toast('제안 가능 횟수를 다 썼어요'); else if (r && r.error === 'novotes') toast('같은 제안이 있어서 투표하려는데, 남은 표가 없어요'); else if (r && r.error) toast('제안하지 못했어요'); else if (r && r.merged) toast('같은 제안이 이미 있어서 그 제안에 투표했어요 👍'); else toast('제안 완료! 이제 팀원들이 투표해요');
+  await poll();
+}
+async function doVote(aid) {
+  if (ST.pub.phase !== 'plan') { toast('지금은 투표할 수 없어요'); return; }
+  const r = await api('vote', { id: ST.id, aid });
+  if (r && r.error === 'novotes') toast(`투표는 라운드마다 ${VS.votesPer}표까지예요. 다른 표를 눌러 취소하면 다시 쓸 수 있어요`); else if (r && r.error) toast('투표하지 못했어요');
+  await poll();
+}
+async function doCancel(aid) { await api('cancel', { id: ST.id, aid }); await poll(); }
+function actText(a) {
+  if (a.type === 'up') return (UPG[a.key] ? UPG[a.key].icon + ' ' + UPG[a.key].name + ' 올리기' : a.key);
+  if (a.type === 'm') return `${MEASURES[a.key].icon} ${REG[a.region].name} · ${MEASURES[a.key].name}`;
+  if (a.type === 'rm') return `${MEASURES[a.key].icon} ${REG[a.region].name} · ${MEASURES[a.key].name} 해제`;
+  if (a.type === 'test') return '🧪 검사 확대'; if (a.type === 'vacc') return '💉 백신 연구 투자'; if (a.type === 'trace') return `🔎 ${REG[a.region].name} 역학조사`; return a.type;
+}
+/* 득표순으로 정렬하고, 팀 포인트로 어디까지 실행되는지 미리 계산 */
+function projectPlan() {
+  const v = ST.view, me = ST.me; const list = ST.plan.slice().sort((x, y) => (y.v - x.v) || (x.aid - y.aid));
+  let pool = me.team === 'A' ? v.points : v.budget; const lv = me.team === 'A' ? JSON.parse(JSON.stringify(v.p)) : null; let t = v.testLvl || 0, vc = v.vaccLvl || 0;
+  list.forEach(a => {
+    let cost = 0, ok = true;
+    if (a.type === 'up') { const u = UPG[a.key]; const l = u ? u.get(lv) : 99; if (!u || l >= u.costs.length) ok = false; else cost = u.costs[l]; }
+    else if (a.type === 'm') cost = MEASURES[a.key].cost; else if (a.type === 'trace') cost = 4;
+    else if (a.type === 'test') { cost = [6, 10][t]; if (cost === undefined) ok = false; } else if (a.type === 'vacc') { cost = [8, 12, 16][vc]; if (cost === undefined) ok = false; }
+    a.cost = cost; a.run = ok && cost <= pool;
+    if (a.run) { pool -= cost; if (a.type === 'up') UPG[a.key].set(lv, UPG[a.key].get(lv) + 1); if (a.type === 'test') t++; if (a.type === 'vacc') vc++; }
+  });
+  return { list, left: pool };
+}
+function planBox() {
+  const mineN = myCount(), vl = ST.me.votesLeft === undefined ? VS.votesPer : ST.me.votesLeft, unit = ST.me.team === 'A' ? '🧬' : '💰';
+  let h = `<div class="sect">📝 팀 계획 · 우리 모둠 제안 ${mineN}/${VS.perPlayerActions} · 🗳️ 남은 투표 <b>${vl}</b>/${VS.votesPer}</div>`;
+  h += '<div class="clue">제안에 <b>👍 투표</b>하세요. 표를 많이 받은 제안부터 팀 포인트가 허락하는 만큼만 실행돼요. 다시 누르면 투표가 취소돼요.</div>';
+  if (!ST.plan.length) return h + '<div class="clue">아직 제안이 없어요. 모둠 친구들과 상의해 보세요!</div>';
+  const pr = projectPlan(); const canPlan = ST.pub.phase === 'plan';
+  pr.list.forEach((a, i) => {
+    const mine = a.pid === ST.id;
+    h += `<div class="planitem ${mine ? 'mine' : ''}" style="${a.run ? '' : 'opacity:.6'}"><span>${ROLE_BY_ID[a.role] ? ROLE_BY_ID[a.role].icon : ''}</span><span style="flex:1">${actText(a)} <small class="sub">(${esc(a.name)}) ${a.run ? '· ✅ 실행 예정 ' + unit + a.cost : '· ⏸ 포인트 부족 예상'}</small></span>`
+      + `<button class="btn sm ${a.my ? '' : 'sec'}" data-vote="${a.aid}" ${canPlan ? '' : 'disabled'}>👍 ${a.v}</button>`
+      + `${mine && canPlan ? `<button class="btn sm sec" data-cx="${a.aid}">✕</button>` : ''}</div>`;
+  });
+  return h + `<div class="sub" style="margin-top:4px">실행하고 남는 포인트 ${unit} ${Math.max(0, Math.floor(pr.left))}</div>`;
+}
+function lastRes() { const v = ST.view; if (!v.res || !v.res.length) return ''; return `<div class="sect">📊 지난 라운드 결과</div>` + v.res.map(x => `<div class="res ${x.ok ? '' : 'bad'}">${x.ok ? '✅' : '❌'} ${esc(x.msg)}</div>`).join(''); }
+function renderPanel() {
+  const me = ST.me, v = ST.view, P = $('panel'); let h = '<div class="plist">';
+  const role = me.role, canPlan = ST.pub.phase === 'plan';
+  if (me.team === 'A') {
+    const lv = JSON.parse(JSON.stringify(v.p)); const pool = v.points;
+    const myCat = ROLE_BY_ID[role].cats[0];
+    h += `<div class="todo"><b>📌 이번 라운드 할 일</b><br>${role === 'route' ? '전파 경로를 키워서 더 빨리 퍼뜨리세요.' : role === 'sym' ? '증상을 신중하게 고르세요. 눈에 띄면 들켜요.' : '이동 감염·내성 능력으로 장벽을 넘으세요.'} (팀 포인트 🧬 <b>${Math.floor(pool)}</b> · 팀원 투표로 정해요)<br><small class="sub">🎁 감염이 15%·25%·35%가 되면 목표 달성 보너스 🧬+3!</small></div>`;
+    h += `<div class="sect">${ROLE_BY_ID[role].icon} 내가 맡은 항목</div>`;
+    UPGRADES.filter(u => u.cat === myCat).forEach(u => {
+      const cur = u.get(v.p), pl = u.get(lv), max = u.costs.length, cost = u.costs[pl];
+      h += `<div class="up ${pl >= max ? 'max' : ''}"><div class="ic">${u.icon}</div><div class="tx"><b>${u.name}</b> <span class="lvdots">${dots(cur, max)}${pl > cur ? '<span style="color:var(--acc2)">' + '●'.repeat(pl - cur) + '</span>' : ''}</span><small>${u.desc}</small></div>` +
+        (pl >= max ? '<span class="sub">MAX</span>' : `<button class="buy" data-up="${u.id}" ${(!canPlan || pool < cost) ? 'disabled' : ''}>🧬${cost}</button>`) + '</div>';
+    });
+    h += '<div class="sect">🦠 우리 병원체 현황</div><div class="clue">' + ROUTE_KEYS.map(k => `${ROUTE_ICONS[k]} ${ROUTE_NAMES[k]} ${dots(lv.lv[k], 3)}`).join('<br>') + `<br>😷 눈에 띄는 정도 <b>${severity(lv)}</b></div>`;
+  } else {
+    const budget = v.budget; const tests = 0, vaccs = 0; const pm = {};
+    ST.plan.forEach(a => { if (a.type === 'm') pm[a.region + a.key] = 1; });
+    const pool = budget;
+    h += `<div class="todo"><b>📌 이번 라운드 할 일</b><br>${role === 'trace' ? '확진자가 나온 지역을 골라 역학조사를 하세요.' : role === 'local' ? '단서에 맞는 방역 조치를 하세요. (확진 지역과 이웃 지역부터)' : '검사 확대와 백신 연구에 투자하세요.'} (팀 방역P 💰 <b>${Math.floor(pool)}</b> · 팀원 투표로 정해요)<br><small class="sub">🎁 병원체의 전파 경로에 딱 맞는 조치를 하면 우수 방역 보너스 💰+1 (라운드 최대 2)</small></div>`;
+    const sym = v.pinfo.sym; const symTxt = [sym.cough && '기침', sym.diarrhea && '설사', sym.rash && '발진', sym.fever && '발열', sym.fatigue && '피로감'].filter(Boolean).join(', ') || '뚜렷한 증상 없음';
+    h += `<div class="sect">📋 상황 보고</div><div class="clue on"><b>병원체:</b> ${esc(v.pinfo.name)} (${TYPES[v.pinfo.type] ? TYPES[v.pinfo.type].label : ''})<br><b>환자 증상:</b> ${symTxt}</div>`;
+    h += '<div class="sect">🔬 전파 경로 추리판</div>';
+    let any = false; ROUTE_KEYS.forEach(k => { if (v.clues[k]) { any = true; h += `<div class="clue on">${ROUTE_ICONS[k]} <b>${ROUTE_NAMES[k]} 전파</b> ${'★'.repeat(v.clues[k])}<br><small>${ROUTE_CLUE[k]}</small></div>`; } });
+    if (!any) h += '<div class="clue">아직 단서가 없어요. 증상을 보고 경로를 추리해 보세요!</div>';
+    const r = ST.sel ? v.regs.find(x => x.id === ST.sel) : null;
+    if (role === 'research') {
+      const tc = [6, 10][v.testLvl + tests], vc = [8, 12, 16][v.vaccLvl + vaccs];
+      h += '<div class="sect">🌍 전국 조치</div>';
+      h += `<div class="mrow"><span style="font-size:22px">🧪</span><div class="tx" style="flex:1"><b>검사 확대 Lv${v.testLvl}${tests ? '+' + tests : ''}/2</b><br><small class="sub">환자를 더 많이 찾아내요</small></div>${v.testLvl + tests >= 2 ? '✅' : `<button class="btn sm" data-test ${(!canPlan || pool < tc) ? 'disabled' : ''}>💰${tc}</button>`}</div>`;
+      h += `<div class="mrow"><span style="font-size:22px">💉</span><div class="tx" style="flex:1"><b>백신 연구 투자 Lv${v.vaccLvl}${vaccs ? '+' + vaccs : ''}/3</b><br><small class="sub">${v.vaccDone ? '백신 완성! 접종 중' : '완성되면 모든 지역에서 접종해요'}</small></div>${v.vaccLvl + vaccs >= 3 ? '✅' : `<button class="btn sm" data-vacc ${(!canPlan || pool < vc) ? 'disabled' : ''}>💰${vc}</button>`}</div>`;
+    }
+    if (role === 'trace' || role === 'local') {
+      h += `<div class="sect">📍 ${r ? REG[r.id].name : '지도에서 지역을 선택하세요'}</div>`;
+      if (r) {
+        h += `<div class="clue">${r.seen ? '확진 ' + fmt(r.conf) + '명' : '아직 확진자가 없어요 (감시 중)'}</div>`;
+        if (role === 'trace') h += `<div class="mrow"><span style="font-size:22px">🔎</span><div class="tx" style="flex:1"><b>역학조사</b><br><small class="sub">경로 단서를 찾아요 (확진자 필요)</small></div><button class="btn sm" data-trace="${r.id}" ${(!canPlan || !r.seen || pool < 4) ? 'disabled' : ''}>💰4</button></div>`;
+        else Object.keys(MEASURES).forEach(k => {
+          const M = MEASURES[k], on = r.meas[k], pending = pm[r.id + k];
+          h += `<div class="mrow ${on ? 'done' : ''}"><span style="font-size:22px">${M.icon}</span><div class="tx" style="flex:1"><b>${M.name}</b><br><small class="sub">${M.desc}${M.upkeep ? ' (매일 -' + M.upkeep + 'P)' : ''}</small></div>` +
+            (on ? (k === 'quar' ? `<button class="btn sm sec" data-rm="${k}" ${canPlan ? '' : 'disabled'}>해제</button>` : '✅') : pending ? '⏳' : `<button class="btn sm" data-m="${k}" ${(!canPlan || pool < M.cost) ? 'disabled' : ''}>💰${M.cost}</button>`) + '</div>';
+        });
+      }
+    }
+  }
+  h += planBox() + lastRes() + '</div>'; P.innerHTML = h;
+  P.querySelectorAll('[data-up]').forEach(b => b.onclick = () => doAct('up', b.dataset.up));
+  P.querySelectorAll('[data-m]').forEach(b => b.onclick = () => doAct('m', b.dataset.m, ST.sel));
+  P.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => doAct('rm', b.dataset.rm, ST.sel));
+  P.querySelectorAll('[data-trace]').forEach(b => b.onclick = () => doAct('trace', '', b.dataset.trace));
+  P.querySelectorAll('[data-test]').forEach(b => b.onclick = () => doAct('test'));
+  P.querySelectorAll('[data-vacc]').forEach(b => b.onclick = () => doAct('vacc'));
+  P.querySelectorAll('[data-vote]').forEach(b => b.onclick = () => doVote(b.dataset.vote));
+  P.querySelectorAll('[data-cx]').forEach(b => b.onclick = () => doCancel(b.dataset.cx));
+}
+function dots(n, max) { return '●'.repeat(n) + '○'.repeat(max - n); }
+function showOver() {
+  if (ST.shownOver) return; ST.shownOver = true; const r = ST.pub.result || {}, me = ST.me; const mine = r.winner === me.team;
+  const fp = ST.pub.final;
+  const routes = fp ? ROUTE_KEYS.filter(k => fp.p.lv[k] > 0).sort((a, b) => fp.p.lv[b] - fp.p.lv[a]) : [];
+  modal(`<h2>${mine ? '🏆 우리 팀 승리!' : '😢 아쉽게 패배'}</h2><p style="font-size:17px">${r.winner === 'A' ? '🦠 병원체팀' : '🛡️ 방역팀'} 승리 — ${esc(r.reason || '')}</p>
+    <div class="row" style="margin:8px 0"><span class="pill red">🌍 최종 감염 <b>${r.frac}%</b></span><span class="pill">📅 <b>${r.day}</b>일</span></div>
+    ${fp ? `<div class="learn"><b>🔎 정답 공개</b><br>병원체 <b>${esc(fp.p.name)}</b>의 주요 전파 경로: ${routes.map(k => `${ROUTE_ICONS[k]} ${ROUTE_NAMES[k]}(${'★'.repeat(fp.p.lv[k])})`).join(', ')}<br>이 경로들을 막는 방법: ${routes.map(k => Object.keys(MEASURES).filter(m => MEASURES[m].eff[k] && MEASURES[m].eff[k] <= 0.6).map(m => MEASURES[m].icon + MEASURES[m].name).join(', ')).filter(Boolean).join(' / ')}<br><br>💡 <b>감염병 예방의 핵심은 전파 경로를 알고 그 길을 끊는 것!</b></div>` : ''}
+    <button class="btn" id="ov" style="width:100%">닫기</button>`);
+  $('ov').onclick = closeModal;
+}
+
+/* ======================= 교사 화면 ======================= */
+const H = { rounds: 10, secsInit: 0, pin: '', pub: {}, players: [], actions: [], setup: null, sim: null, truth: false, auto: true, busy: false, secs: 150, M: null, poll: null, tm: null, srvNow: 0, recv: 0 };
+function askPin() {
+  return new Promise(res => {
+    const w = document.createElement('div');
+    w.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:99999;display:flex;align-items:center;justify-content:center';
+    w.innerHTML = '<div style="background:#1b2740;padding:22px;border-radius:14px;width:min(320px,90vw);color:#fff;font-family:inherit"><div style="font-weight:700;margin-bottom:10px">교사 비밀번호(PIN)</div><input id="pinin" type="password" inputmode="numeric" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px;font-size:18px;border-radius:8px;border:0"><div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end"><button id="pinno" class="btn sm sec">취소</button><button id="pinok" class="btn sm">확인</button></div></div>';
+    document.body.appendChild(w);
+    const inp = w.querySelector('#pinin'); inp.focus();
+    const done = v => { w.remove(); res(v); };
+    w.querySelector('#pinok').onclick = () => done(inp.value.trim());
+    w.querySelector('#pinno').onclick = () => done('');
+    inp.onkeydown = e => { if (e.key === 'Enter') done(inp.value.trim()); };
+  });
+}
+$('btn-host').onclick = async () => {
+  if (!API_URL) { $('login-err').textContent = '서버 주소(API_URL)가 설정되지 않았어요.'; return; }
+  const pin = await askPin(); if (!pin) return; H.pin = pin;
+  const r = await api('h_state', { pin, sim: '1' });
+  if (!r) { $('login-err').textContent = '서버에 연결하지 못했어요.'; return; }
+  if (r.error) { $('login-err').textContent = '비밀번호가 맞지 않아요.'; return; }
+  applyHost(r); if (r.sim) { try { H.sim = Sim.fromJSON(r.sim); } catch (e) { H.sim = null; } }
+  show('s-host'); H.M = buildMap('map2', id => { H.sel = id; hRender(); });
+  hRender(); clearInterval(H.poll); H.poll = setInterval(hLoad, 3000); clearInterval(H.tm); H.tm = setInterval(hTimer, 500);
+};
+function applyHost(r) { H.pub = r.pub || {}; if (H.pub.rounds && H.pub.rounds !== VS.rounds && !H.busy) { H.rounds = H.pub.rounds; setPace(H.rounds); } if (H.pub.planSecs && H.pub.phase && H.pub.phase !== 'lobby') H.secs = H.pub.planSecs; H.players = r.players || []; H.actions = r.actions || []; H.setup = r.setup; H.srvNow = r.now; H.recv = Date.now(); }
+async function hLoad() { if (H.busy) return; const r = await api('h_state', { pin: H.pin }); if (!r || r.error) return; applyHost(r); hRender(); }
+function hSecs() { const p = H.pub; if (p.phase !== 'plan' || !p.t0) return null; const now = H.srvNow + (Date.now() - H.recv); return Math.max(0, Math.round(p.planSecs - (now - p.t0) / 1000)); }
+function hTimer() {
+  const s = hSecs(); const el = $('h-timer'); if (el) el.textContent = s === null ? '' : '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  if (s === 0 && H.auto && !H.busy && H.pub.phase === 'plan') hAdvance();
+}
+function estMin(rounds, secs, n) { return Math.round(n * (secs + VS.days * 0.9 + 12) / 60); }
+function teamList(t) { return H.players.filter(p => p.team === t); }
+function hRender() {
+  const pub = H.pub, phase = pub.phase || 'lobby'; const sim = H.sim;
+  // 지도
+  if (sim && phase !== 'lobby' && phase !== 'setup') drawNodes(H.M, H.truth ? itemsTruth(sim, H.sel) : itemsPublic(sim, H.sel));
+  else drawNodes(H.M, REGIONS.map(r => ({ id: r.id, fill: 0, core: 0, label: '', icons: '', sel: false })));
+  // HUD
+  let hud = `<span class="pill"><b>🦠⚔️🛡️ 팀 대항전</b></span>`;
+  if (sim && phase !== 'lobby' && phase !== 'setup') { const conf = sim.regs.reduce((t, r) => t + (r.seen ? sim.confirmed(r) : 0), 0); hud += `<span class="pill">라운드 <b>${pub.round}</b>/${VS.rounds}</span><span class="pill">📅 <b>${sim.day}</b>/${sim.maxDay}일</span><span class="pill red">🤒 확진 <b>${fmt(conf)}</b>명</span><span class="pill">💉 백신 <b>${Math.round(sim.cure)}%</b><span class="bar"><i style="width:${sim.cure}%"></i></span></span><span class="pill org" id="h-timer"></span>`; if (H.truth) hud += `<span class="pill red">🌍 실제 감염 <b>${Math.round(sim.everFrac * 100)}%</b></span>`; }
+  $('h-hud').innerHTML = hud;
+  $('h-btns').innerHTML = `<button class="btn sm ${H.truth ? '' : 'sec'}" id="h-truth">👁 교사 시점(실제 감염) ${H.truth ? 'ON' : 'OFF'}</button>`;
+  $('h-truth').onclick = () => { H.truth = !H.truth; hRender(); };
+  if (H.sel === undefined) H.sel = null;
+  if (!H.busy) $('h-banner').textContent = phase === 'plan' ? `✍️ 라운드 ${pub.round} 작전 시간` : phase === 'over' ? '🏁 게임 종료' : phase === 'sim' ? '⏳ 진행 중' : phase === 'setup' ? '🧪 병원체 설계 중' : '👥 학생 입장 대기';
+  let p = '';
+  const A = teamList('A'), D = teamList('D'), live = H.players.filter(x => x.live).length;
+  const roster = (t, arr) => `<div class="tm ${t === 'A' ? 'tmA' : 'tmD'}"><h3>${t === 'A' ? '🦠 병원체팀' : '🛡️ 방역팀'} (${arr.length}모둠)</h3>${arr.map(x => `<div>${ROLE_BY_ID[x.role] ? ROLE_BY_ID[x.role].icon : ''} ${esc(x.name)}${x.captain ? ' 👑' : ''} <span class="dot ${x.live ? '' : 'off'}"></span></div>`).join('') || '<span class="sub">-</span>'}</div>`;
+  if (phase === 'lobby') {
+    const un = H.players.filter(x => !x.team);
+    p = `<h2>1️⃣ 모둠 입장</h2><p class="sub">모둠 태블릿마다 모둠 이름을 입력하면 아래에 나타나요. (현재 <b>${H.players.length}</b>모둠, 접속 ${live}모둠) · 6모둠이 모이면 역할이 하나씩 채워져요.</p>
+      <div class="row" style="margin-bottom:8px"><button class="btn sm" id="h-assign">팀 랜덤 배정</button><button class="btn sm sec" id="h-assign2" ${un.length && A.length + D.length ? '' : 'disabled'}>늦게 온 모둠만 추가 배정</button></div>
+      <div class="hostgrid">${roster('A', A)}${roster('D', D)}</div>${un.length ? `<div class="tm" style="margin-top:8px"><b>팀 미배정</b>: ${un.map(x => esc(x.name)).join(', ')}</div>` : ''}
+      <hr style="border-color:var(--line);margin:12px 0"><h3>게임 길이</h3><select id="h-rounds" style="padding:8px;border-radius:10px;background:#0b1730;color:#e8f0ff;border:1px solid var(--line);width:100%">${[[8, '짧게: 8라운드 × 15일'], [10, '45분 수업 권장: 10라운드 × 12일'], [12, '길게: 12라운드 × 10일']].map(o => `<option value="${o[0]}" ${o[0] === VS.rounds ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>
+      <h3 style="margin-top:8px">작전 시간 (라운드당)</h3><select id="h-secs" style="padding:8px;border-radius:10px;background:#0b1730;color:#e8f0ff;border:1px solid var(--line)">${[90, 120, 150, 180, 240].map(s => `<option value="${s}" ${s === H.secs ? 'selected' : ''}>${s}초</option>`).join('')}</select>
+      <p class="sub" style="margin-top:6px">게임 진행 예상 시간: 약 <b>${estMin(VS.rounds, H.secs, VS.rounds)}</b>분 (입장·팀 배정·안내 약 7분과 마무리 토론 약 5분은 별도)</p>
+      <p style="margin-top:12px"><button class="btn" id="h-tosetup" ${A.length && D.length ? '' : 'disabled'}>2️⃣ 병원체 설계 단계로 ▶</button></p>`;
+  } else if (phase === 'setup') {
+    p = `<h2>2️⃣ 병원체 설계</h2><p class="sub">병원체팀 대표(👑)가 병원체를 만들고 있어요.</p>
+      <div class="tm">${H.setup ? `<b>제출됨!</b><br>이름: <b>${esc(H.setup.name)}</b> (${TYPES[H.setup.type] ? TYPES[H.setup.type].label : ''})<br>시작 지역: <b>${REG[H.setup.start] ? REG[H.setup.start].name : ''}</b><br><span class="sub">대표: ${esc(H.setup.by)}</span>` : '<span class="sub">아직 제출 전이에요…</span>'}</div>
+      <p style="margin-top:12px"><button class="btn" id="h-start" ${H.setup ? '' : 'disabled'}>3️⃣ 게임 시작 ▶</button></p>`;
+  } else if (phase === 'plan' || phase === 'sim') {
+    const byTeam = t => H.actions.filter(a => a.team === t); const mgN = t => H.players.filter(x => x.team === t && x.mgRound === pub.round).length;
+    const dn = t => (t === 'A' ? A : D).filter(x => H.actions.some(a => a.pid === x.id)).length;
+    p = `<h2>${phase === 'plan' ? '✍️ 작전 시간' : '⏳ 진행 중…'}</h2>
+      <div class="hostgrid"><div class="tm tmA"><h3>🦠 병원체팀</h3>제안 <b>${byTeam('A').length}</b>개 · 투표 <b>${byTeam('A').reduce((t, a) => t + (a.v || 0), 0)}</b>표<br>참여 <b>${dn('A')}</b>/${A.length}모둠<br>미니게임 <b>${mgN('A')}</b>/${A.length}모둠</div><div class="tm tmD"><h3>🛡️ 방역팀</h3>제안 <b>${byTeam('D').length}</b>개 · 투표 <b>${byTeam('D').reduce((t, a) => t + (a.v || 0), 0)}</b>표<br>참여 <b>${dn('D')}</b>/${D.length}모둠<br>퀴즈 <b>${mgN('D')}</b>/${D.length}모둠</div></div>
+      <p class="sub" style="margin-top:8px">남은 라운드 ${Math.max(0, VS.rounds - pub.round + (phase === 'sim' ? 0 : 1))}개 · 예상 남은 시간 약 <b>${estMin(VS.rounds, H.secs, Math.max(0, VS.rounds - pub.round + 1))}</b>분<br>다음 라운드부터 작전 시간: <select id="h-secs2" style="padding:4px;border-radius:8px;background:#0b1730;color:#e8f0ff;border:1px solid var(--line)">${[60, 90, 120, 150, 180, 240].map(x => `<option value="${x}" ${x === H.secs ? 'selected' : ''}>${x}초</option>`).join('')}</select></p>
+      <p style="margin-top:10px"><button class="btn" id="h-adv" ${H.busy ? 'disabled' : ''}>${phase === 'sim' && !H.busy ? '이 라운드 다시 진행 ▶' : '라운드 진행 ▶'}</button></p>
+      <label class="sub"><input type="checkbox" id="h-auto" ${H.auto ? 'checked' : ''}> 시간이 끝나면 자동으로 진행</label>
+      <hr style="border-color:var(--line);margin:12px 0"><div class="sect">방역팀 조치 현황 (공개)</div>${sim ? sim.regs.filter(r => Object.keys(r.meas).some(k => r.meas[k])).map(r => `<div class="clue">${r.name}: ${measIcons(r.meas)}</div>`).join('') || '<div class="clue">아직 없음</div>' : ''}`;
+  } else if (phase === 'over') {
+    const r = pub.result || {};
+    p = `<h2>🏁 게임 종료</h2><div class="learn"><b>${r.winner === 'A' ? '🦠 병원체팀' : '🛡️ 방역팀'} 승리!</b><br>${esc(r.reason || '')}<br>최종 감염 ${r.frac}% · ${r.day}일</div>
+      ${sim ? `<div class="sect">정답 공개 (병원체 ${esc(sim.p.name)})</div><div class="clue on">${ROUTE_KEYS.filter(k => sim.p.lv[k] > 0).map(k => `${ROUTE_ICONS[k]} ${ROUTE_NAMES[k]} ${'★'.repeat(sim.p.lv[k])}`).join('<br>')}</div>` : ''}
+      <p class="sub">지도 위쪽 [교사 시점] 버튼으로 실제 감염 상태를 볼 수 있어요.</p><button class="btn sec" id="h-reset">처음부터 다시 (모둠 유지)</button>`;
+  }
+  p += '<hr style="border-color:var(--line);margin:12px 0"><button class="btn sm sec" id="h-reset2">⚠️ 전체 초기화</button>';
+  if (H.lastPanel !== p) { $('h-panel').innerHTML = p; H.lastPanel = p; bindHost(); }
+  hTimer();
+}
+function bindHost() {
+  const on = (id, fn) => { if ($(id)) $(id).onclick = fn; };
+  on('h-assign', async () => { await api('h_assign', { pin: H.pin }); hLoad(); }); on('h-assign2', async () => { await api('h_assign', { pin: H.pin, keep: '1' }); hLoad(); });
+  if ($('h-secs')) $('h-secs').onchange = e => { H.secs = Number(e.target.value); H.lastPanel = ''; hRender(); };
+  if ($('h-rounds')) $('h-rounds').onchange = e => { H.rounds = Number(e.target.value); setPace(H.rounds); H.lastPanel = ''; hRender(); };
+  if ($('h-secs2')) $('h-secs2').onchange = e => { H.secs = Number(e.target.value); H.lastPanel = ''; hRender(); };
+  on('h-tosetup', async () => { await post('h_post', { pin: H.pin, items: { pub: { phase: 'setup', round: 0, rounds: VS.rounds, days: VS.days, planSecs: H.secs }, setup: null } }); hLoad(); });
+  on('h-start', hStart); on('h-adv', hAdvance);
+  if ($('h-auto')) $('h-auto').onchange = e => { H.auto = e.target.checked; };
+  on('h-reset', async () => { if (!confirm('게임을 처음부터 다시 시작할까요? (모둠은 유지, 팀은 다시 배정)')) return; await api('h_reset', { pin: H.pin }); H.sim = null; hLoad(); });
+  on('h-reset2', async () => { if (!confirm('모든 모둠과 게임 기록을 초기화할까요?')) return; await api('h_reset', { pin: H.pin, players: '1' }); H.sim = null; hLoad(); });
+}
+async function hStart() {
+  const s = H.setup; if (!s) return;
+  const t = TYPES[s.type] ? s.type : 'virus'; let name = String(s.name || '병원체').slice(0, 10); if (badWord(name)) name = '이름 없는 병원체';
+  H.sim = newVersusSim(newPathogen(name, t), REG[s.start] ? s.start : 'EA'); H.truth = false;
+  await publish('plan', 1, 'A,D');
+}
+async function publish(phase, round, which, extra) {
+  const sim = H.sim; const items = { pub: Object.assign({ phase, round, rounds: VS.rounds, days: VS.days, day: sim.day, planSecs: H.secs, winT: VS.winT }, extra || {}), sim: sim.toJSON() };
+  if (which.indexOf('A') >= 0) items.A = Object.assign(viewA(sim), { res: (extra && extra.resA) || [] });
+  if (which.indexOf('D') >= 0) items.D = Object.assign(viewD(sim), { res: (extra && extra.resD) || [] });
+  if (items.pub.resA) delete items.pub.resA; if (items.pub.resD) delete items.pub.resD;
+  const r = await post('h_post', { pin: H.pin, items }); await hLoad(); return r;
+}
+async function hAdvance() {
+  if (H.busy || !H.sim) return; H.busy = true; const sim = H.sim; const round = H.pub.round;
+  try {
+    await post('h_post', { pin: H.pin, items: { pub: { phase: 'sim', round, rounds: VS.rounds, days: VS.days, day: sim.day, planSecs: H.secs, winT: VS.winT } } });
+    const r = await api('h_state', { pin: H.pin }); if (!r || r.error) { H.busy = false; return; } applyHost(r);
+    const acts = H.actions.slice().sort((a, b) => ((b.v || 0) - (a.v || 0)) || (a.aid - b.aid)); /* 득표순 */ const resA = [], resD = []; sim.bonusD = 0;
+    acts.forEach(a => { const res = applyAction(sim, { team: a.team, role: a.role, type: a.type, key: a.key, region: a.region }); (a.team === 'A' ? resA : resD).push({ ok: res.ok, msg: res.msg }); });
+    const bonus = t => Math.min(Math.round(10 * paceScale()), Math.round(H.players.filter(x => x.team === t && x.mgRound === round).reduce((s, x) => s + (Number(x.mgScore) || 0), 0) * 1.5));
+    const bA = bonus('A'), bD = bonus('D');
+    const okD = resD.filter(x => x.ok).map(x => x.msg.replace(/^[^:]*: /, ''));
+    $('h-ticker').innerHTML = okD.length ? '🛡️ 방역팀 조치: ' + okD.slice(0, 5).join(' / ') : '🛡️ 방역팀 조치 없음';
+    $('h-banner').textContent = `라운드 ${round} 진행 중…`; hRender(); await sleep(2500);
+    for (let i = 0; i < VS.days && !sim.over; i++) {
+      sim.tick(); checkMilestones(sim).forEach(m => resA.push({ ok: true, msg: m })); drawNodes(H.M, H.truth ? itemsTruth(sim, H.sel) : itemsPublic(sim, H.sel)); if (H.truth) travelFx(H.M, sim.travelFx);
+      const conf = sim.regs.reduce((t, x) => t + (x.seen ? sim.confirmed(x) : 0), 0);
+      hRender(); $('h-ticker').innerHTML = sim.events.filter(e => e.day === sim.day && e.msg.indexOf('감염이 시작') < 0 && e.msg.indexOf('첫 감염자') < 0).map(e => `<div>📰 ${sim.day}일 ${esc(e.msg)}</div>`).join('') || `<div>📅 ${sim.day}일 · 확진 ${fmt(conf)}명</div>`;
+      await sleep(900);
+    }
+    if (!sim.over) { sim.points += VS.incomeA * paceScale() + bA; sim.budget += VS.incomeD * paceScale() + bD; }
+    if (sim.over) {
+      const o = sim.over; const extra = { result: { winner: o.winner, reason: o.reason, frac: Math.round(sim.everFrac * 100), day: sim.day }, final: { p: sim.p }, resA, resD };
+      H.truth = true; await publish('over', round, 'A,D', extra);
+    } else await publish('plan', round + 1, 'A,D', { resA, resD });
+  } finally { H.busy = false; hRender(); }
+}
+setPace(H.rounds);
+window.__H = H; window.__ST = ST;
+
+</script>
+</body>
+</html>
