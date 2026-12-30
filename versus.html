@@ -755,7 +755,9 @@ async function poll() {
   if (!r) { const w = $('hint'); if (w) w.textContent = '⚠️ 연결이 불안정해요…'; return; }
   if (r.error === 'nojoin') { await api('join', { id: ST.id, name: ST.name }); return; }
   if (r.error) return;
-  ST.now = r.now; ST.recv = Date.now(); ST.pub = r.pub || {}; ST.me = r.me || {}; ST.view = r.view; ST.plan = r.plan || [];
+  ST.now = r.now; ST.recv = Date.now(); ST.pub = r.pub || {}; ST.me = r.me || {}; ST.view = r.view; ST.plan = r.plan || []; ST.doneN = r.doneN || 0; ST.doneTotal = r.doneTotal || 0;
+  if (ST.me.role && ST.lastRole && ST.lastRole !== ST.me.role && ST.pub.phase === 'plan') { const R = ROLE_BY_ID[ST.me.role]; if (R) modal(`<h2>🔄 이번 라운드 새 역할!</h2><p style="font-size:22px;margin:10px 0"><b>${R.icon} ${R.name}</b></p><p class="sub">${R.desc}</p><p style="margin-top:14px"><button class="btn" onclick="closeModal()">알겠어요!</button></p>`); }
+  ST.lastRole = ST.me.role;
   render();
 }
 function secsLeft() { const p = ST.pub; if (p.phase !== 'plan' || !p.t0) return null; const srvNow = ST.now + (Date.now() - ST.recv); return Math.max(0, Math.round(p.planSecs - (srvNow - p.t0) / 1000)); }
@@ -854,7 +856,19 @@ function projectPlan() {
   });
   return { list, left: pool, total, sumAll };
 }
-function planBox() {
+async function doDone() {
+  if (ST.pub.phase !== 'plan') return;
+  const r = await api('done', { id: ST.id });
+  if (r && r.ok) toast(r.done ? '투표 완료! 다른 모둠을 기다려요' : '투표 완료를 취소했어요'); else toast('처리하지 못했어요');
+  await poll();
+}
+function doneBox() {
+  if (!ST.me.team || ST.pub.phase !== 'plan') return '';
+  const d = !!ST.me.done;
+  return `<div style="margin-top:12px"><button class="btn ${d ? 'sec' : ''}" data-done="1" style="width:100%">${d ? '↩️ 투표 완료 취소' : '✅ 우리 모둠 투표 완료'}</button><div class="sub" style="margin-top:6px;text-align:center">${d ? '다른 모둠을 기다리는 중이에요' : '제안과 투표가 끝나면 눌러요'} · 완료한 모둠 <b>${ST.doneN || 0}</b>/${ST.doneTotal || 0}</div></div>`;
+}
+function planBox() { return planBox0() + doneBox(); }
+function planBox0() {
   const mineN = myCount(), vl = ST.me.votesLeft === undefined ? VS.votesPer : ST.me.votesLeft, unit = ST.me.team === 'A' ? '🧬' : '💰';
   let h = `<div class="sect">📝 팀 계획 · 우리 모둠 제안 ${mineN}/${VS.perPlayerActions} · 🗳️ 남은 투표 <b>${vl}</b>/${VS.votesPer}</div>`;
   h += '<div class="clue">제안에 <b>👍 투표</b>하세요. 포인트는 <b>팀 전체가 함께 쓰는 하나의 통</b>이에요. <b>1표 이상</b> 받은 제안만 실행돼요. 표를 많이 받은 제안부터 차례로, 포인트 안에서 가능한 만큼 실행돼요. 다시 누르면 투표가 취소돼요.</div>';
@@ -921,6 +935,7 @@ function renderPanel() {
   P.querySelectorAll('[data-test]').forEach(b => b.onclick = () => doAct('test'));
   P.querySelectorAll('[data-vacc]').forEach(b => b.onclick = () => doAct('vacc'));
   P.querySelectorAll('[data-vote]').forEach(b => b.onclick = () => doVote(b.dataset.vote));
+  P.querySelectorAll('[data-done]').forEach(b => b.onclick = () => doDone());
   P.querySelectorAll('[data-cx]').forEach(b => b.onclick = () => doCancel(b.dataset.cx));
 }
 function dots(n, max) { return '●'.repeat(n) + '○'.repeat(max - n); }
@@ -936,7 +951,7 @@ function showOver() {
 }
 
 /* ======================= 교사 화면 ======================= */
-const H = { rounds: 10, secsInit: 0, pin: '', pub: {}, players: [], actions: [], setup: null, sim: null, truth: false, auto: true, busy: false, secs: 150, M: null, poll: null, tm: null, srvNow: 0, recv: 0 };
+const H = { hist: (() => { try { return JSON.parse(localStorage.getItem('vs_hist') || '[]'); } catch (e) { return []; } })(), rounds: 10, secsInit: 0, pin: '', pub: {}, players: [], actions: [], setup: null, sim: null, truth: false, auto: true, busy: false, secs: 150, M: null, poll: null, tm: null, srvNow: 0, recv: 0 };
 function askPin() {
   return new Promise(res => {
     const w = document.createElement('div');
@@ -964,7 +979,7 @@ $('btn-host').onclick = async () => {
 
 /* ======================= 교사 화면: 봇(빈 모둠·자리 비운 모둠 대행) ======================= */
 const hIsBot = id => String(id).indexOf('vbot') === 0;
-H.bs = { round: -1, setupSince: 0, setupDone: {}, taken: {} };
+H.bs = { pl: {}, round: -1, setupSince: 0, setupDone: {}, taken: {} };
 const bRnd = n => Math.floor(Math.random() * n), bPick = a => a[bRnd(a.length)];
 const BNAMES = ['새벽열', '밤안개', '붉은바람', '그림자병', '은빛포자', '초록안개', '검은파도'];
 function botActs(r) {
@@ -989,14 +1004,17 @@ function botActs(r) {
   return acts;
 }
 async function botPlay(id, round, withVote) {
+  { const k = id + '_' + round + '_p'; if (H.bs.pl[k]) return; H.bs.pl[k] = 1; }
   const rr = await api('state', { id }); if (!rr || !rr.pub || rr.pub.round !== round || rr.pub.phase !== 'plan') return;
   if (Math.random() < 0.8) await api('mg', { id, score: bPick([0, 1, 1, 2]) });
   for (const a of botActs(rr)) await api('act', Object.assign({ id, key: '', region: '' }, a));
 }
 async function botVote(id, round) {
+  { const k = id + '_' + round + '_v'; if (H.bs.pl[k]) return; H.bs.pl[k] = 1; }
   const rr = await api('state', { id }); if (!rr || !rr.pub || rr.pub.round !== round || rr.pub.phase !== 'plan') return;
   const pool = (rr.plan || []).filter(x => !x.my).sort((a, b) => ((b.pid === id) - (a.pid === id)) || (Math.random() - 0.5));
   for (const x of pool.slice(0, 1 + bRnd(3))) await api('vote', { id, aid: x.aid });
+  await api('done', { id });
 }
 function hBotTick() {
   const pub = H.pub || {}, B = H.bs; if (!pub.phase || H.busy) return;
@@ -1027,7 +1045,39 @@ function hBotTick() {
 function applyHost(r) { H.pub = r.pub || {}; if (H.pub.rounds && H.pub.rounds !== VS.rounds && !H.busy) { H.rounds = H.pub.rounds; setPace(H.rounds); } if (H.pub.planSecs && H.pub.phase && H.pub.phase !== 'lobby') H.secs = H.pub.planSecs; H.players = r.players || []; H.actions = r.actions || []; H.setup = r.setup; H.srvNow = r.now; H.recv = Date.now(); }
 async function hLoad() { if (H.busy) return; const r = await api('h_state', { pin: H.pin }); if (!r || r.error) return; applyHost(r); hRender(); }
 function hSecs() { const p = H.pub; if (p.phase !== 'plan' || !p.t0) return null; const now = H.srvNow + (Date.now() - H.recv); return Math.max(0, Math.round(p.planSecs - (now - p.t0) / 1000)); }
+/* ---- 전자칠판: 라운드 결과 (증상·방역은 공개, 전파·능력은 가림) ---- */
+const isSymA = i => i.team === 'A' && i.type === 'up' && UPG[i.key] && UPG[i.key].cat === 'sym';
+function chip(txt, bg) { return `<span style="display:inline-block;margin:3px 4px 3px 0;padding:6px 12px;border-radius:12px;background:${bg};font-size:18px;font-weight:700">${txt}</span>`; }
+function boardRound(rec, reveal) {
+  const A = rec.items.filter(i => i.team === 'A' && i.ok), D = rec.items.filter(i => i.team === 'D' && i.ok);
+  const hiddenA = A.filter(i => !isSymA(i) && !reveal).length;
+  const aChips = A.filter(i => isSymA(i) || reveal).map(i => chip(isSymA(i) ? '🤒 증상: ' + actText(i).replace(' 올리기', ' 생김') : actText(i), '#5a1d22')).join('') + (hiddenA ? chip('🔒 비공개 선택 ' + hiddenA + '개 <small>(전파·능력)</small>', '#33263a') : '');
+  const dChips = D.map(i => chip(actText(i), '#0f4a40')).join('');
+  return `<div class="hostgrid"><div class="tm tmA"><h3>🦠 병원체팀</h3>${aChips || '<span class="sub">선택 없음</span>'}</div><div class="tm tmD"><h3>🛡️ 방역팀</h3>${dChips || '<span class="sub">조치 없음</span>'}</div></div>`;
+}
+function boardCard() {
+  const rec = H.hist.length ? H.hist[H.hist.length - 1] : null; if (!rec) return '';
+  return `<div class="sect" style="font-size:20px">📋 라운드 ${rec.round} 결과 · 우리가 고른 것</div>` + boardRound(rec, false);
+}
+function fullReveal() {
+  if (!H.hist.length) return '';
+  return `<div class="sect">🔓 라운드별 선택 공개 (전체)</div>` + H.hist.map(r => `<div style="margin:8px 0"><b>라운드 ${r.round}</b>${boardRound(r, true)}</div>`).join('');
+}
+function hReady() {   // 접속 중인 모둠과 봇이 모두 '투표 완료'를 눌렀는지
+  if (H.pub.phase !== 'plan') return null;
+  const act = H.players.filter(x => x.team && (hIsBot(x.id) || x.live));
+  const hum = act.filter(x => !hIsBot(x.id));
+  const done = act.filter(x => x.done || (hIsBot(x.id) && H.rushed)).length;
+  return { done, total: act.length, all: hum.length > 0 && hum.every(x => x.done) };
+}
 function hTimer() {
+  const rd = hReady();
+  if (rd && rd.all && H.auto && !H.busy) {
+    if (!H.readyAt) {   // 사람 모둠이 모두 완료: 봇이 아직 안 했으면 지금 바로 제안·투표하게 한 뒤 진행
+      H.readyAt = Date.now(); const rdN = H.pub.round, bots = H.players.filter(x => x.team && hIsBot(x.id));
+      H.rushed = bots.length > 0; bots.forEach(x => { botPlay(x.id, rdN); setTimeout(() => botVote(x.id, rdN), 3500); }); hRender();
+    } else if (Date.now() - H.readyAt > (H.rushed ? 8000 : 3000)) { H.readyAt = 0; H.rushed = false; hAdvance(); return; }
+  } else { H.readyAt = 0; if (!(rd && rd.all)) H.rushed = false; }
   const s = hSecs(); const el = $('h-timer'); if (el) el.textContent = s === null ? '' : '⏱ ' + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   if (s === 0 && H.auto && !H.busy && H.pub.phase === 'plan') hAdvance();
 }
@@ -1065,15 +1115,17 @@ function hRender() {
   } else if (phase === 'plan' || phase === 'sim') {
     const byTeam = t => H.actions.filter(a => a.team === t); const mgN = t => H.players.filter(x => x.team === t && x.mgRound === pub.round).length;
     const dn = t => (t === 'A' ? A : D).filter(x => H.actions.some(a => a.pid === x.id)).length;
-    p = `<h2>${phase === 'plan' ? '✍️ 작전 시간' : '⏳ 진행 중…'}</h2>
+    p = `<h2>${phase === 'plan' ? '✍️ 작전 시간' : '⏳ 진행 중…'}</h2>${boardCard()}
       <div class="hostgrid"><div class="tm tmA"><h3>🦠 병원체팀</h3>제안 <b>${byTeam('A').length}</b>개 · 투표 <b>${byTeam('A').reduce((t, a) => t + (a.v || 0), 0)}</b>표<br>${H.pub && H.pub.phase === 'plan' && !byTeam('A').some(a => (a.v || 0) >= 1) ? '<span style="color:#ffb4a9;font-weight:700">⚠️ 아직 표를 받은 제안이 없어요. 투표를 안내해 주세요</span><br>' : ''}참여 <b>${dn('A')}</b>/${A.length}모둠<br>미니게임 <b>${mgN('A')}</b>/${A.length}모둠</div><div class="tm tmD"><h3>🛡️ 방역팀</h3>제안 <b>${byTeam('D').length}</b>개 · 투표 <b>${byTeam('D').reduce((t, a) => t + (a.v || 0), 0)}</b>표<br>${H.pub && H.pub.phase === 'plan' && !byTeam('D').some(a => (a.v || 0) >= 1) ? '<span style="color:#ffb4a9;font-weight:700">⚠️ 아직 표를 받은 제안이 없어요. 투표를 안내해 주세요</span><br>' : ''}참여 <b>${dn('D')}</b>/${D.length}모둠<br>퀴즈 <b>${mgN('D')}</b>/${D.length}모둠</div></div>
       <p class="sub" style="margin-top:8px">남은 라운드 ${Math.max(0, VS.rounds - pub.round + (phase === 'sim' ? 0 : 1))}개 · 예상 남은 시간 약 <b>${estMin(VS.rounds, H.secs, Math.max(0, VS.rounds - pub.round + 1))}</b>분<br>다음 라운드부터 작전 시간: <select id="h-secs2" style="padding:4px;border-radius:8px;background:#0b1730;color:#e8f0ff;border:1px solid var(--line)">${[60, 90, 120, 150, 180, 240].map(x => `<option value="${x}" ${x === H.secs ? 'selected' : ''}>${x}초</option>`).join('')}</select></p>
-      <p style="margin-top:10px"><button class="btn" id="h-adv" ${H.busy ? 'disabled' : ''}>${phase === 'sim' && !H.busy ? '이 라운드 다시 진행 ▶' : '라운드 진행 ▶'}</button></p>
-      <label class="sub"><input type="checkbox" id="h-auto" ${H.auto ? 'checked' : ''}> 시간이 끝나면 자동으로 진행</label>
+      ${phase === 'plan' ? (() => { const rd = hReady(); return `<div class="clue" style="margin-top:10px"><b>✅ 투표 완료 ${rd ? rd.done : 0}/${rd ? rd.total : 0}모둠</b> · 모두 완료하거나 시간이 끝나면 ${H.auto ? '<b>자동으로 진행돼요</b>' : '진행 버튼을 눌러 주세요'}${rd && rd.all && H.auto ? '<br><b style="color:#7ee0c3">모든 모둠이 완료했어요! 곧 진행해요…</b>' : ''}</div>`; })() : ''}
+      <p style="margin-top:10px"><button class="btn" id="h-adv" ${H.busy ? 'disabled' : ''}>${phase === 'sim' && !H.busy ? '이 라운드 다시 진행 ▶' : '지금 바로 라운드 진행 ▶'}</button></p>
+      <label class="sub"><input type="checkbox" id="h-auto" ${H.auto ? 'checked' : ''}> 모든 모둠이 투표 완료하거나 시간이 끝나면 자동으로 진행</label>
       <hr style="border-color:var(--line);margin:12px 0"><div class="sect">방역팀 조치 현황 (공개)</div>${sim ? sim.regs.filter(r => Object.keys(r.meas).some(k => r.meas[k])).map(r => `<div class="clue">${r.name}: ${measIcons(r.meas)}</div>`).join('') || '<div class="clue">아직 없음</div>' : ''}`;
   } else if (phase === 'over') {
     const r = pub.result || {};
     p = `<h2>🏁 게임 종료</h2><div class="learn"><b>${r.winner === 'A' ? '🦠 병원체팀' : '🛡️ 방역팀'} 승리!</b><br>${esc(r.reason || '')}<br>최종 감염 ${r.frac}% · ${r.day}일</div>
+      ${fullReveal()}
       ${sim ? `<div class="sect">정답 공개 (병원체 ${esc(sim.p.name)})</div><div class="clue on">${ROUTE_KEYS.filter(k => sim.p.lv[k] > 0).map(k => `${ROUTE_ICONS[k]} ${ROUTE_NAMES[k]} ${'★'.repeat(sim.p.lv[k])}`).join('<br>')}</div>` : ''}
       <p class="sub">지도 위쪽 [교사 시점] 버튼으로 실제 감염 상태를 볼 수 있어요.</p><button class="btn sec" id="h-reset">처음부터 다시 (모둠 유지)</button>`;
   }
@@ -1097,10 +1149,11 @@ function bindHost() {
   on('h-tosetup', async () => { await post('h_post', { pin: H.pin, items: { pub: { phase: 'setup', round: 0, rounds: VS.rounds, days: VS.days, planSecs: H.secs }, setup: null } }); hLoad(); });
   on('h-start', hStart); on('h-adv', hAdvance);
   if ($('h-auto')) $('h-auto').onchange = e => { H.auto = e.target.checked; };
-  on('h-reset', async () => { if (!confirm('게임을 처음부터 다시 시작할까요? (모둠은 유지, 팀은 다시 배정)')) return; await api('h_reset', { pin: H.pin }); H.sim = null; hLoad(); });
-  on('h-reset2', async () => { if (!confirm('모든 모둠과 게임 기록을 초기화할까요?')) return; await api('h_reset', { pin: H.pin, players: '1' }); H.sim = null; hLoad(); });
+  on('h-reset', async () => { if (!confirm('게임을 처음부터 다시 시작할까요? (모둠은 유지, 팀은 다시 배정)')) return; await api('h_reset', { pin: H.pin }); H.hist = []; try { localStorage.removeItem('vs_hist'); } catch (e) { } H.sim = null; hLoad(); });
+  on('h-reset2', async () => { if (!confirm('모든 모둠과 게임 기록을 초기화할까요?')) return; await api('h_reset', { pin: H.pin, players: '1' }); H.hist = []; try { localStorage.removeItem('vs_hist'); } catch (e) { } H.sim = null; hLoad(); });
 }
 async function hStart() {
+  H.hist = []; try { localStorage.removeItem('vs_hist'); } catch (e) { }
   const s = H.setup; if (!s) return;
   const t = TYPES[s.type] ? s.type : 'virus'; let name = String(s.name || '병원체').slice(0, 10); if (badWord(name)) name = '이름 없는 병원체';
   H.sim = newVersusSim(newPathogen(name, t), REG[s.start] ? s.start : 'EA'); H.truth = false;
@@ -1120,7 +1173,9 @@ async function hAdvance() {
     const r = await api('h_state', { pin: H.pin }); if (!r || r.error) { H.busy = false; return; } applyHost(r);
     const sorted = H.actions.slice().sort((a, b) => ((b.v || 0) - (a.v || 0)) || (a.aid - b.aid)); /* 득표순 */ const acts = sorted.filter(a => (a.v || 0) >= 1); const resA = [], resD = []; sim.bonusD = 0;
     ['A', 'D'].forEach(t => { const n = sorted.filter(a => a.team === t && !((a.v || 0) >= 1)).length; if (n) (t === 'A' ? resA : resD).push({ ok: false, msg: '표를 받지 못한 제안 ' + n + '개는 실행되지 않았어요' }); });
-    acts.forEach(a => { const res = applyAction(sim, { team: a.team, role: a.role, type: a.type, key: a.key, region: a.region }); (a.team === 'A' ? resA : resD).push({ ok: res.ok, msg: res.msg }); });
+    const rec = { round, items: [] };
+    acts.forEach(a => { const res = applyAction(sim, { team: a.team, role: a.role, type: a.type, key: a.key, region: a.region }); (a.team === 'A' ? resA : resD).push({ ok: res.ok, msg: res.msg }); rec.items.push({ team: a.team, ok: !!res.ok, type: a.type, key: a.key, region: a.region, role: a.role, v: a.v || 0 }); });
+    H.hist = H.hist.filter(x => x.round !== round); H.hist.push(rec); try { localStorage.setItem('vs_hist', JSON.stringify(H.hist)); } catch (e) { }
     const bonus = t => Math.min(Math.round(10 * paceScale()), Math.round(H.players.filter(x => x.team === t && x.mgRound === round).reduce((s, x) => s + (Number(x.mgScore) || 0), 0) * 1.5));
     const bA = bonus('A'), bD = bonus('D');
     const okD = resD.filter(x => x.ok).map(x => x.msg.replace(/^[^:]*: /, ''));
@@ -1136,7 +1191,7 @@ async function hAdvance() {
     if (sim.over) {
       const o = sim.over; const extra = { result: { winner: o.winner, reason: o.reason, frac: Math.round(sim.everFrac * 100), day: sim.day }, final: { p: sim.p }, resA, resD };
       H.truth = true; await publish('over', round, 'A,D', extra);
-    } else await publish('plan', round + 1, 'A,D', { resA, resD });
+    } else { await api('h_rotate', { pin: H.pin }); await publish('plan', round + 1, 'A,D', { resA, resD }); }
   } finally { H.busy = false; hRender(); }
 }
 setPace(H.rounds);
