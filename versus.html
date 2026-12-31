@@ -112,7 +112,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:7px 9px;b
   <input id="in-name" type="text" maxlength="10" placeholder="예: 1모둠" autocomplete="off"></div>
   <div id="login-err" class="err"></div>
   <button class="btn" id="btn-login" style="width:100%">입장하기</button>
-  <p style="margin:14px 0 0"><button class="btn sm sec" id="btn-host">교사용</button></p>
+  <p style="margin:14px 0 0"><button class="btn sm sec" id="btn-prac">🧪 연습하기 (혼자 해보기)</button> <button class="btn sm sec" id="btn-host">교사용</button></p>
 </div></div></section>
 
 <section id="s-wait" class="screen hidden"><div class="center"><div class="box" style="max-width:560px;text-align:center" id="wait-box"></div></div></section>
@@ -265,7 +265,7 @@ class Sim {
     this.T = TYPES[pathogen.type];
     this.day = 0; this.cure = 0; this.cureOn = false; this.vaccDone = false;
     this.events = []; this.over = null; this.testLvl = 0; this.vaccLvl = 0; this.clues = {}; this.traces = 0;
-    this.travelFx = [];
+    this.travelFx = []; this.roundWhy = [];
     this.scale = mode === 'attack' ? 0.62 : mode === 'versus' ? 0.27 : 0.3; this.maxDay = 120; this.points = mode === 'attack' ? 6 : 0; this.budget = mode === 'defend' ? 14 : 0; this.spent = [];
     this.regs = REGIONS.map(r => Object.assign({}, r, { s: 1, i: 0, r: 0, ever: 0, aw: 0, closedIn: 0, closedOut: 0, meas: {}, mult: { contact: 1, droplet: 1, air: 1, water: 1, vector: 1 }, iso: false, quar: false, seen: false, hadI: false }));
     this.byId = {}; this.regs.forEach(r => this.byId[r.id] = r);
@@ -349,7 +349,7 @@ class Sim {
         if (this.rng() < prob) {
           const first = this.infect(b, 0.0004 + this.rng() * 0.0004);
           if (this.travelFx.length < 8) this.travelFx.push({ link: idx, from: a, to: b });
-          if (first) this.onNewRegion(B);
+          if (first) { this.roundWhy.push({ day: this.day, to: b, from: a, mode: l[2], quar: B.closedIn > 0.5 }); this.onNewRegion(B); }
         }
       });
     });
@@ -547,6 +547,40 @@ function resolveRound(sim, actions, days, bonusA, bonusD) {
   if (!sim.over) { const sc = paceScale(); sim.points += VS.incomeA * sc + (bonusA || 0); sim.budget += VS.incomeD * sc + (bonusD || 0); }
   return { results, dayLog };
 }
+
+/* 라운드 결과 설명: 새 지역으로 번진 길(공개)과 확산이 컸던 지역의 이유(공개 pub / 비공개 hid) */
+const MODE_TXT = { land: '육로(이웃 지역 사이 이동)', sea: '배·화물 이동', air: '비행기 이동' };
+function snapEver(sim) { const o = {}; sim.regs.forEach(r => o[r.id] = r.ever); return o; }
+function explainRound(sim, before, days) {
+  const news = (sim.roundWhy || []).map(w => ({ day: w.day, to: w.to, toName: sim.byId[w.to].name, from: w.from, fromName: sim.byId[w.from].name, mode: w.mode, how: MODE_TXT[w.mode] || '이동', quar: !!w.quar }));
+  const grow = [];
+  sim.regs.forEach(r => {
+    const d = r.ever - (before[r.id] || 0); const w = d * r.pop / TOTAL_POP; if (w < 0.0035) return;
+    const pub = [], hid = [];
+    const ms = Object.keys(r.meas).filter(k => r.meas[k]);
+    if (!ms.length) pub.push('방역 조치가 하나도 없었어요'); else pub.push('방역 조치(' + ms.map(k => MEASURES[k].name).join(', ') + ')가 있었어요');
+    if (r.wealth === 0) pub.push('의료·위생 여건이 약한 지역이에요');
+    if (r.pop >= 6) pub.push('사람이 많이 사는 지역이에요');
+    const nbI = sim.nb[r.id].filter(n => sim.byId[n].i > 0.002).length; if (nbI >= 2) pub.push('감염된 지역 ' + nbI + '곳과 이동 경로로 이어져 있어요');
+    // 경로별 기여 (비공개)
+    const p = sim.p, m = r.mult, tm = {
+      contact: 0.11 * LVL[p.lv.contact] * (1 + 0.5 * p.sym.rash) * m.contact, droplet: 0.12 * LVL[p.lv.droplet] * (1 + 0.5 * p.sym.cough) * m.droplet,
+      air: 0.14 * LVL[p.lv.air] * (1 + 0.4 * p.sym.cough) * m.air, water: 0.12 * LVL[p.lv.water] * (1 + 0.6 * p.sym.diarrhea) * [1.5, 1, 0.55][r.wealth] * m.water,
+      vector: 0.14 * LVL[p.lv.vector] * (r.climate === 'hot' ? 1.3 : r.climate === 'cold' ? 0.15 : 0.7) * m.vector };
+    const tot = Object.keys(tm).reduce((s, k) => s + tm[k], 0) || 1;
+    const top = Object.keys(tm).sort((a, b) => tm[b] - tm[a])[0];
+    if (tm[top] > 0) {
+      hid.push(ROUTE_NAMES[top] + ' 전파가 이 지역 확산의 ' + Math.round(100 * tm[top] / tot) + '%를 차지했어요');
+      const blocked = ms.some(k => MEASURES[k].eff[top] !== undefined && MEASURES[k].eff[top] <= 0.6);
+      if (ms.length && !blocked) hid.push('방역 조치가 주된 경로(' + ROUTE_NAMES[top] + ')를 막지 못했어요');
+      else if (blocked) hid.push('방역이 주된 경로(' + ROUTE_NAMES[top] + ')를 막아 속도가 줄었어요');
+    }
+    if (r.climate !== 'temp') { const lv = r.climate === 'hot' ? p.ab.heat : p.ab.cold; hid.push((r.climate === 'hot' ? '더운' : '추운') + ' 기후 ' + (lv >= 2 ? '에 잘 적응했어요 (능력)' : lv >= 1 ? '에 조금 적응했어요 (능력)' : '라 확산이 느렸어요 (능력)')); }
+    grow.push({ id: r.id, name: r.name, pct: Math.round(d * 100), w, pub, hid });
+  });
+  grow.sort((a, b) => b.w - a.w);
+  return { news: news.slice(0, 4), grow: grow.slice(0, 3).map(g => ({ id: g.id, name: g.name, pct: g.pct, pub: g.pub, hid: g.hid })) };
+}
 /* 팀별 시야 */
 function viewA(sim) {
   return { day: sim.day, points: sim.points, cure: sim.cure, vaccDone: sim.vaccDone, p: sim.p, maxDay: sim.maxDay, winT: sim.winT, everFrac: sim.everFrac,
@@ -560,7 +594,8 @@ function viewD(sim) {
 }
 
 /* ===== 팀 대항전 앱 (학생 + 교사 화면) ===== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbzbHBrYwLA0lQJnv-ty2Y_TpF2ZCTQFVVTW8x9RwvfgIARbipol1hZQMIjJzrgXcakfwA/exec'; // ← 팀전 Apps Script 웹 앱 주소를 따옴표 안에 붙여 넣으세요
+const PRACTICE = /[?&]practice=1/.test(location.search) || /practice/.test(location.hash) || (() => { try { return sessionStorage.getItem('vs_prac') === '1'; } catch (e) { return false; } })();   // 주소 끝에 ?practice=1 이면 서버 없이 혼자 연습하는 모드
+const API_URL = PRACTICE ? 'practice://local' : 'https://script.google.com/macros/s/AKfycbzbHBrYwLA0lQJnv-ty2Y_TpF2ZCTQFVVTW8x9RwvfgIARbipol1hZQMIjJzrgXcakfwA/exec'; // ← 팀전 Apps Script 웹 앱 주소를 따옴표 안에 붙여 넣으세요
 const $ = id => document.getElementById(id);
 const NS = 'http://www.w3.org/2000/svg';
 const BAD = ['시발', '씨발', 'ㅅㅂ', 'ㅆㅂ', '병신', 'ㅂㅅ', '좆', '존나', '지랄', '개새', '새끼', '섹스', '야동', '자지', '보지', '창녀', '걸레', '꺼져', '죽어', '죽여', '자살', '한남', '김치녀', '엠창', '느금', '니애미', '패드립', 'fuck', 'shit', 'sex', 'bitch', 'porn'];
@@ -732,8 +767,9 @@ function miniGame(team, done) {
 
 /* ======================= 학생 화면 ======================= */
 const ST = { id: '', name: '', joined: false, pub: {}, me: {}, view: null, plan: [], now: 0, recv: 0, sel: null, sig: '', introFor: '', setupSent: false, chosenType: 'virus', map: null, lastRound: 0 };
-try { ST.id = localStorage.getItem('vsid') || ''; ST.name = localStorage.getItem('vsname') || ''; } catch (e) { }
-if (!ST.id) { ST.id = 'v' + Math.random().toString(36).slice(2, 10); try { localStorage.setItem('vsid', ST.id); } catch (e) { } }
+const TABKEY = (() => { try { const t = new URLSearchParams(location.search).get('t'); return t ? String(t).replace(/[^a-z0-9]/gi, '').slice(0, 6) : ''; } catch (e) { return ''; } })();   // 한 브라우저에서 여러 모둠을 시험할 때: 주소 끝에 ?t=2 처럼 붙이면 별도 모둠으로 인식
+try { ST.id = localStorage.getItem('vsid' + TABKEY) || ''; ST.name = localStorage.getItem('vsname' + TABKEY) || ''; } catch (e) { }
+if (!ST.id) { ST.id = 'v' + Math.random().toString(36).slice(2, 10); try { localStorage.setItem('vsid' + TABKEY, ST.id); } catch (e) { } }
 if (ST.name) $('in-name').value = ST.name;
 
 $('btn-login').onclick = async () => {
@@ -744,9 +780,10 @@ $('btn-login').onclick = async () => {
   $('login-err').textContent = '접속 중…';
   const r = await api('join', { id: ST.id, name: n });
   if (!r || !r.ok) { $('login-err').textContent = '서버에 연결하지 못했어요. 다시 시도해 주세요.'; return; }
-  ST.name = n; try { localStorage.setItem('vsname', n); } catch (e) { }
+  ST.name = n; try { localStorage.setItem('vsname' + TABKEY, n); } catch (e) { }
   ST.joined = true; $('login-err').textContent = ''; poll(); setInterval(poll, 4000); setInterval(tickTimer, 500);
 };
+if ($('btn-prac')) { $('btn-prac').onclick = () => { try { sessionStorage.setItem('vs_prac', '1'); } catch (e) { } try { location.href = location.pathname + '?practice=1#practice'; } catch (e) { } setTimeout(() => location.reload(), 400); }; if (PRACTICE) $('btn-prac').style.display = 'none'; }
 $('in-name').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-login').click(); });
 
 async function poll() {
@@ -756,7 +793,11 @@ async function poll() {
   if (r.error === 'nojoin') { await api('join', { id: ST.id, name: ST.name }); return; }
   if (r.error) return;
   ST.now = r.now; ST.recv = Date.now(); ST.pub = r.pub || {}; ST.me = r.me || {}; ST.view = r.view; ST.plan = r.plan || []; ST.doneN = r.doneN || 0; ST.doneTotal = r.doneTotal || 0;
-  if (ST.me.role && ST.lastRole && ST.lastRole !== ST.me.role && ST.pub.phase === 'plan') { const R = ROLE_BY_ID[ST.me.role]; if (R) modal(`<h2>🔄 이번 라운드 새 역할!</h2><p style="font-size:22px;margin:10px 0"><b>${R.icon} ${R.name}</b></p><p class="sub">${R.desc}</p><p style="margin-top:14px"><button class="btn" onclick="closeModal()">알겠어요!</button></p>`); }
+  const selNew = !!(ST.view && ST.view.sel && ST.view.sel.list && ST.view.sel.list.length && ST.view.sel.round > (ST.selShown || 0) && (ST.pub.phase === 'plan' || ST.pub.phase === 'over'));
+  const roleChanged = !!(ST.me.role && ST.lastRole && ST.lastRole !== ST.me.role && ST.pub.phase === 'plan');
+  if (selNew && !PRACTICE) { ST.selShown = ST.view.sel.round; modal(selHtml(ST.view.sel, roleChanged && ST.pub.phase === 'plan' ? ST.me.role : '') + '<button class="btn" style="width:100%;margin-top:10px" onclick="closeModal()">확인했어요</button>'); }
+  else if (selNew) ST.selShown = ST.view.sel.round;
+  else if (roleChanged) { const R = ROLE_BY_ID[ST.me.role]; if (R) modal(`<h2>🔄 이번 라운드 새 역할!</h2><p style="font-size:22px;margin:10px 0"><b>${R.icon} ${R.name}</b></p><p class="sub">${R.desc}</p><p style="margin-top:14px"><button class="btn" onclick="closeModal()">알겠어요!</button></p>`); }
   ST.lastRole = ST.me.role;
   render();
 }
@@ -882,6 +923,16 @@ function planBox0() {
   });
   return h + `<div class="sub" style="margin-top:4px">팀 포인트 ${unit} ${Math.floor(pr.total)} · 제안 합계 ${pr.sumAll} · 실행하고 남는 포인트 ${Math.max(0, Math.floor(pr.left))}</div>`;
 }
+function selHtml(sel, newRole) {
+  const rows = sel.list.map((x, i) => {
+    const R = ROLE_BY_ID[x.role]; const st = x.ok ? '✅ 실행!' : (x.v < 1 ? '⏸ 표 없음' : '❌ 못 했어요');
+    const why = x.ok ? '' : `<div style="font-size:15px;color:#ffb4b4;margin-top:2px">${x.v < 1 ? '1표 이상 받아야 실행돼요' : esc(String(x.msg || '').replace(/^[^:]*: /, ''))}</div>`;
+    return `<div style="display:flex;gap:12px;align-items:center;padding:10px 14px;margin:7px 0;border-radius:14px;background:${x.ok ? '#0f4a40' : '#3b2530'};text-align:left"><b style="font-size:26px;min-width:30px;text-align:center">${i + 1}</b><div style="flex:1"><div style="font-size:21px;font-weight:800">${esc(actText(x))}</div><div style="font-size:15px;opacity:.85">${R ? R.icon + ' ' + R.name : ''} · 👍 ${x.v}표</div>${why}</div><div style="font-size:19px;font-weight:800;white-space:nowrap">${st}</div></div>`;
+  }).join('');
+  const ok = sel.list.filter(x => x.ok).length;
+  const nr = newRole && ROLE_BY_ID[newRole] ? `<div style="margin-top:12px;padding:10px;border-radius:12px;background:#1b2f57;font-size:17px">🔄 이번 라운드 내 역할: <b>${ROLE_BY_ID[newRole].icon} ${ROLE_BY_ID[newRole].name}</b></div>` : '';
+  return `<div style="max-height:74vh;overflow:auto"><h2 style="margin:0 0 4px">📋 라운드 ${sel.round} · 우리 팀 선택 결과</h2><div class="sub" style="margin-bottom:6px">제안 ${sel.list.length}개 중 <b>${ok}개 실행</b> (표 많은 순 · 같으면 먼저 낸 순)</div>${rows}${nr}</div>`;
+}
 function lastRes() { const v = ST.view; if (!v.res || !v.res.length) return ''; return `<div class="sect">📊 지난 라운드 결과</div>` + v.res.map(x => `<div class="res ${x.ok ? '' : 'bad'}">${x.ok ? '✅' : '❌'} ${esc(x.msg)}</div>`).join(''); }
 function renderPanel() {
   const me = ST.me, v = ST.view, P = $('panel'); let h = '<div class="plist">';
@@ -967,7 +1018,7 @@ function askPin() {
 }
 $('btn-host').onclick = async () => {
   if (!API_URL) { $('login-err').textContent = '서버 주소(API_URL)가 설정되지 않았어요.'; return; }
-  const pin = await askPin(); if (!pin) return; H.pin = pin;
+  const pin = PRACTICE ? '1234' : await askPin(); if (!pin) return; H.pin = pin;
   const r = await api('h_state', { pin, sim: '1' });
   if (!r) { $('login-err').textContent = '서버에 연결하지 못했어요.'; return; }
   if (r.error) { $('login-err').textContent = '비밀번호가 맞지 않아요.'; return; }
@@ -1032,14 +1083,14 @@ function hBotTick() {
   if (pub.phase === 'plan' && B.round !== pub.round) {
     B.round = pub.round; B.taken = {}; const secs = pub.planSecs || 60, rd = pub.round;
     H.players.filter(x => x.team && hIsBot(x.id)).forEach(x => {
-      setTimeout(() => botPlay(x.id, rd), (0.1 + Math.random() * 0.5) * secs * 1000);
-      setTimeout(() => botVote(x.id, rd), (0.7 + Math.random() * 0.2) * secs * 1000);
+      setTimeout(() => botPlay(x.id, rd), Math.min(3000 + bRnd(5000), secs * 150));   // 봇은 금방 제안하고
+      setTimeout(() => botVote(x.id, rd), (0.2 + Math.random() * 0.15) * secs * 1000);   // 작전 시간의 20~35% 지점에 투표
     });
     if (API_URL.indexOf('practice://') !== 0) setTimeout(() => {   // 자리를 비운 모둠은 이번 라운드만 봇이 대신
       H.players.filter(x => x.team && !hIsBot(x.id) && !x.live && !H.actions.some(a => a.pid === x.id)).forEach(x => {
-        B.taken[x.id] = true; botPlay(x.id, rd); setTimeout(() => botVote(x.id, rd), 0.35 * secs * 1000);
+        B.taken[x.id] = true; botPlay(x.id, rd); setTimeout(() => botVote(x.id, rd), 0.2 * secs * 1000);
       });
-    }, 0.4 * secs * 1000);
+    }, 0.3 * secs * 1000);
   }
 }
 function applyHost(r) { H.pub = r.pub || {}; if (H.pub.rounds && H.pub.rounds !== VS.rounds && !H.busy) { H.rounds = H.pub.rounds; setPace(H.rounds); } if (H.pub.planSecs && H.pub.phase && H.pub.phase !== 'lobby') H.secs = H.pub.planSecs; H.players = r.players || []; H.actions = r.actions || []; H.setup = r.setup; H.srvNow = r.now; H.recv = Date.now(); }
@@ -1049,19 +1100,41 @@ function hSecs() { const p = H.pub; if (p.phase !== 'plan' || !p.t0) return null
 const isSymA = i => i.team === 'A' && i.type === 'up' && UPG[i.key] && UPG[i.key].cat === 'sym';
 function chip(txt, bg) { return `<span style="display:inline-block;margin:3px 4px 3px 0;padding:6px 12px;border-radius:12px;background:${bg};font-size:18px;font-weight:700">${txt}</span>`; }
 function boardRound(rec, reveal) {
-  const A = rec.items.filter(i => i.team === 'A' && i.ok), D = rec.items.filter(i => i.team === 'D' && i.ok);
-  const hiddenA = A.filter(i => !isSymA(i) && !reveal).length;
-  const aChips = A.filter(i => isSymA(i) || reveal).map(i => chip(isSymA(i) ? '🤒 증상: ' + actText(i).replace(' 올리기', ' 생김') : actText(i), '#5a1d22')).join('') + (hiddenA ? chip('🔒 비공개 선택 ' + hiddenA + '개 <small>(전파·능력)</small>', '#33263a') : '');
-  const dChips = D.map(i => chip(actText(i), '#0f4a40')).join('');
+  const A = rec.items.filter(i => i.team === 'A'), D = rec.items.filter(i => i.team === 'D');
+  const aChips = reveal ? A.map(i => chip((i.ok ? '' : '❌ ') + (isSymA(i) ? '🤒 증상: ' + actText(i).replace(' 올리기', ' 생김') : actText(i)) + ' 👍' + (i.v || 0), i.ok ? '#5a1d22' : '#3a3a44')).join('')
+    : (A.length ? chip('🔒 비공개 선택 ' + A.length + '개 <small>(증상·전파·능력)</small>', '#3a2a2e') : '');
+  const dChips = D.map(i => chip((i.ok ? '' : '❌ ') + actText(i) + ' 👍' + (i.v || 0) + (i.ok ? '' : ' <small>(' + esc(String(i.msg || '실행 못 함').replace(/^[^:]*: /, '')) + ')</small>'), i.ok ? '#0f4a40' : '#3a3a44')).join('');
   return `<div class="hostgrid"><div class="tm tmA"><h3>🦠 병원체팀</h3>${aChips || '<span class="sub">선택 없음</span>'}</div><div class="tm tmD"><h3>🛡️ 방역팀</h3>${dChips || '<span class="sub">조치 없음</span>'}</div></div>`;
+}
+function whyBox(rec, reveal) {
+  const w = rec.why; if (!w || (!w.news.length && !w.grow.length)) return '';
+  const row = t => `<div style="margin:5px 0;font-size:18px;line-height:1.45">${t}</div>`;
+  let h = '';
+  w.news.forEach(n => { h += row(`🌏 <b>${esc(n.toName)}</b>에 처음 퍼졌어요 — <b>${esc(n.fromName)}</b>에서 <b>${esc(n.how)}</b>으로 들어왔어요 <small>(${n.day}일)</small>${n.quar ? ' <small>· 검역을 뚫었어요</small>' : ''}`); });
+  w.grow.forEach(g => {
+    const hid = g.hid.length ? (reveal ? '<div style="margin-left:22px;color:#ffd27a;font-size:16px">' + g.hid.map(x => '🔓 ' + esc(x)).join('<br>') + '</div>' : '<div style="margin-left:22px;color:#9fb0cf;font-size:16px">🔒 병원체의 전파·능력과 관련된 이유는 게임이 끝나면 공개돼요</div>') : '';
+    h += row(`📈 <b>${esc(g.name)}</b>에서 감염이 크게 늘었어요 <small>(주민의 약 +${g.pct}%)</small><div style="margin-left:22px;color:#cfe0ff;font-size:16px">${g.pub.map(x => '· ' + esc(x)).join('<br>')}</div>${hid}`);
+  });
+  return `<div class="sect" style="font-size:20px;margin-top:10px">🔎 왜 이런 결과가 나왔을까?</div>${h}`;
+}
+function reviewHtml(rec, reveal) {
+  return `<div style="max-height:78vh;overflow:auto;text-align:left"><h2 style="margin:0 0 6px;font-size:28px">📋 라운드 ${rec.round} 복기</h2>` + boardRound(rec, reveal) + whyBox(rec, reveal) + '</div>';
+}
+function reviewPause(rec) {   // 라운드가 끝나면 칠판에서 복기한 뒤, 교사가 누르면 다음 라운드 작전 시간을 시작
+  return new Promise(res => {
+    H.review = true; $('h-banner').textContent = `라운드 ${rec.round} 복기 중…`;
+    modal(reviewHtml(rec, false) + '<button class="btn" id="rv-go" style="width:100%;margin-top:12px;font-size:20px">다음 라운드 시작 ▶ (작전 시간이 이때부터 흘러요)</button>');
+    try { const bx = $('modal').firstChild; bx.style.maxWidth = '1100px'; bx.style.width = '94vw'; } catch (e) { }
+    $('rv-go').onclick = () => { H.review = false; closeModal(); res(); };
+  });
 }
 function boardCard() {
   const rec = H.hist.length ? H.hist[H.hist.length - 1] : null; if (!rec) return '';
-  return `<div class="sect" style="font-size:20px">📋 라운드 ${rec.round} 결과 · 우리가 고른 것</div>` + boardRound(rec, false);
+  return `<div class="sect" style="font-size:20px">📋 라운드 ${rec.round} 결과 · 우리가 고른 것</div>` + boardRound(rec, false) + whyBox(rec, false);
 }
 function fullReveal() {
   if (!H.hist.length) return '';
-  return `<div class="sect">🔓 라운드별 선택 공개 (전체)</div>` + H.hist.map(r => `<div style="margin:8px 0"><b>라운드 ${r.round}</b>${boardRound(r, true)}</div>`).join('');
+  return `<div class="sect">🔓 라운드별 선택 공개 (전체)</div>` + H.hist.map(r => `<div style="margin:8px 0"><b>라운드 ${r.round}</b>${boardRound(r, true)}${whyBox(r, true)}</div>`).join('');
 }
 function hReady() {   // 접속 중인 모둠과 봇이 모두 '투표 완료'를 눌렀는지
   if (H.pub.phase !== 'plan') return null;
@@ -1105,7 +1178,7 @@ function hRender() {
       <div class="row" style="margin-bottom:8px"><button class="btn sm" id="h-assign">팀 랜덤 배정</button><button class="btn sm sec" id="h-assign2" ${un.length && A.length + D.length ? '' : 'disabled'}>늦게 온 모둠만 추가 배정</button><button class="btn sm sec" id="h-bots" ${6 - H.players.length > 0 ? '' : 'disabled'}>🤖 빈 자리를 봇으로 채우기 (${Math.max(0, 6 - H.players.length)}개)</button></div>
       <div class="hostgrid">${roster('A', A)}${roster('D', D)}</div>${un.length ? `<div class="tm" style="margin-top:8px"><b>팀 미배정</b>: ${un.map(x => esc(x.name)).join(', ')}</div>` : ''}
       <hr style="border-color:var(--line);margin:12px 0"><h3>게임 길이</h3><select id="h-rounds" style="padding:8px;border-radius:10px;background:#0b1730;color:#e8f0ff;border:1px solid var(--line);width:100%">${[[8, '짧게: 8라운드 × 15일'], [10, '45분 수업 권장: 10라운드 × 12일'], [12, '길게: 12라운드 × 10일']].map(o => `<option value="${o[0]}" ${o[0] === VS.rounds ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>
-      <h3 style="margin-top:8px">작전 시간 (라운드당)</h3><select id="h-secs" style="padding:8px;border-radius:10px;background:#0b1730;color:#e8f0ff;border:1px solid var(--line)">${[90, 120, 150, 180, 240].map(s => `<option value="${s}" ${s === H.secs ? 'selected' : ''}>${s}초</option>`).join('')}</select>
+      <h3 style="margin-top:8px">작전 시간 (라운드당)</h3><select id="h-secs" style="padding:8px;border-radius:10px;background:#0b1730;color:#e8f0ff;border:1px solid var(--line)">${(PRACTICE ? [20, 30, 60] : []).concat([90, 120, 150, 180, 240]).map(s => `<option value="${s}" ${s === H.secs ? 'selected' : ''}>${s}초</option>`).join('')}</select>
       <p class="sub" style="margin-top:6px">게임 진행 예상 시간: 약 <b>${estMin(VS.rounds, H.secs, VS.rounds)}</b>분 (입장·팀 배정·안내 약 7분과 마무리 토론 약 5분은 별도)</p>
       <p style="margin-top:12px"><button class="btn" id="h-tosetup" ${A.length && D.length ? '' : 'disabled'}>2️⃣ 병원체 설계 단계로 ▶</button></p>`;
   } else if (phase === 'setup') {
@@ -1161,9 +1234,9 @@ async function hStart() {
 }
 async function publish(phase, round, which, extra) {
   const sim = H.sim; const items = { pub: Object.assign({ phase, round, rounds: VS.rounds, days: VS.days, day: sim.day, planSecs: H.secs, winT: VS.winT }, extra || {}), sim: sim.toJSON() };
-  if (which.indexOf('A') >= 0) items.A = Object.assign(viewA(sim), { res: (extra && extra.resA) || [] });
-  if (which.indexOf('D') >= 0) items.D = Object.assign(viewD(sim), { res: (extra && extra.resD) || [] });
-  if (items.pub.resA) delete items.pub.resA; if (items.pub.resD) delete items.pub.resD;
+  if (which.indexOf('A') >= 0) items.A = Object.assign(viewA(sim), { res: (extra && extra.resA) || [], sel: extra && extra.selA });
+  if (which.indexOf('D') >= 0) items.D = Object.assign(viewD(sim), { res: (extra && extra.resD) || [], sel: extra && extra.selD });
+  ['resA', 'resD', 'selA', 'selD'].forEach(k => { delete items.pub[k]; });
   const r = await post('h_post', { pin: H.pin, items }); await hLoad(); return r;
 }
 async function hAdvance() {
@@ -1174,28 +1247,200 @@ async function hAdvance() {
     const sorted = H.actions.slice().sort((a, b) => ((b.v || 0) - (a.v || 0)) || (a.aid - b.aid)); /* 득표순 */ const acts = sorted.filter(a => (a.v || 0) >= 1); const resA = [], resD = []; sim.bonusD = 0;
     ['A', 'D'].forEach(t => { const n = sorted.filter(a => a.team === t && !((a.v || 0) >= 1)).length; if (n) (t === 'A' ? resA : resD).push({ ok: false, msg: '표를 받지 못한 제안 ' + n + '개는 실행되지 않았어요' }); });
     const rec = { round, items: [] };
-    acts.forEach(a => { const res = applyAction(sim, { team: a.team, role: a.role, type: a.type, key: a.key, region: a.region }); (a.team === 'A' ? resA : resD).push({ ok: res.ok, msg: res.msg }); rec.items.push({ team: a.team, ok: !!res.ok, type: a.type, key: a.key, region: a.region, role: a.role, v: a.v || 0 }); });
+    const selRes = {};
+    acts.forEach(a => { const res = applyAction(sim, { team: a.team, role: a.role, type: a.type, key: a.key, region: a.region }); selRes[a.aid] = res; (a.team === 'A' ? resA : resD).push({ ok: res.ok, msg: res.msg }); rec.items.push({ team: a.team, msg: res.msg, ok: !!res.ok, type: a.type, key: a.key, region: a.region, role: a.role, v: a.v || 0 }); });
+    const mkSel = t => ({ round, list: sorted.filter(a => a.team === t).map(a => { const r = selRes[a.aid]; return { type: a.type, key: a.key, region: a.region, role: a.role, v: a.v || 0, ok: !!(r && r.ok), msg: r ? r.msg : '' }; }) }); const selA = mkSel('A'), selD = mkSel('D');
     H.hist = H.hist.filter(x => x.round !== round); H.hist.push(rec); try { localStorage.setItem('vs_hist', JSON.stringify(H.hist)); } catch (e) { }
     const bonus = t => Math.min(Math.round(10 * paceScale()), Math.round(H.players.filter(x => x.team === t && x.mgRound === round).reduce((s, x) => s + (Number(x.mgScore) || 0), 0) * 1.5));
     const bA = bonus('A'), bD = bonus('D');
     const okD = resD.filter(x => x.ok).map(x => x.msg.replace(/^[^:]*: /, ''));
     $('h-ticker').innerHTML = okD.length ? '🛡️ 방역팀 조치: ' + okD.slice(0, 5).join(' / ') : '🛡️ 방역팀 조치 없음';
     $('h-banner').textContent = `라운드 ${round} 진행 중…`; hRender(); await sleep(2500);
+    const evBefore = snapEver(sim); sim.roundWhy = [];
     for (let i = 0; i < VS.days && !sim.over; i++) {
       sim.tick(); checkMilestones(sim).forEach(m => resA.push({ ok: true, msg: m })); drawNodes(H.M, H.truth ? itemsTruth(sim, H.sel) : itemsPublic(sim, H.sel)); if (H.truth) travelFx(H.M, sim.travelFx);
       const conf = sim.regs.reduce((t, x) => t + (x.seen ? sim.confirmed(x) : 0), 0);
       hRender(); $('h-ticker').innerHTML = sim.events.filter(e => e.day === sim.day && e.msg.indexOf('감염이 시작') < 0 && e.msg.indexOf('첫 감염자') < 0).map(e => `<div>📰 ${sim.day}일 ${esc(e.msg)}</div>`).join('') || `<div>📅 ${sim.day}일 · 확진 ${fmt(conf)}명</div>`;
       await sleep(900);
     }
+    try { rec.why = explainRound(sim, evBefore); localStorage.setItem('vs_hist', JSON.stringify(H.hist)); } catch (e) { }
     if (!sim.over) { sim.points += VS.incomeA * paceScale() + bA; sim.budget += VS.incomeD * paceScale() + bD; }
     if (sim.over) {
-      const o = sim.over; const extra = { result: { winner: o.winner, reason: o.reason, frac: Math.round(sim.everFrac * 100), day: sim.day }, final: { p: sim.p }, resA, resD };
+      const o = sim.over; const extra = { result: { winner: o.winner, reason: o.reason, frac: Math.round(sim.everFrac * 100), day: sim.day }, final: { p: sim.p }, resA, resD, selA, selD };
       H.truth = true; await publish('over', round, 'A,D', extra);
-    } else { await api('h_rotate', { pin: H.pin }); await publish('plan', round + 1, 'A,D', { resA, resD }); }
+    } else { if (!PRACTICE) await reviewPause(rec); await api('h_rotate', { pin: H.pin }); await publish('plan', round + 1, 'A,D', { resA, resD, selA, selD }); }
   } finally { H.busy = false; hRender(); }
 }
 setPace(H.rounds);
 window.__H = H; window.__ST = ST;
+
+const GS_CODE = "/* \uac10\uc5fc\ubcd1 \ub300\uc791\uc804 [\ud300\uc804] - \uad6c\uae00 \uc2dc\ud2b8 \uc11c\ubc84 (Apps Script)\n   \uc0ac\uc6a9\ubc95: \uc0c8 \uad6c\uae00 \uc2dc\ud2b8 \u2192 \ud655\uc7a5 \ud504\ub85c\uadf8\ub7a8 \u2192 Apps Script \u2192 \uc774 \ucf54\ub4dc \uc804\uccb4 \ubd99\uc5ec\ub123\uae30 \u2192 PIN \uc218\uc815 \u2192\n   \ubc30\ud3ec \u2192 \uc0c8 \ubc30\ud3ec \u2192 \uc720\ud615: \uc6f9 \uc571 / \uc2e4\ud589: \ub098 / \uc561\uc138\uc2a4: \ubaa8\ub4e0 \uc0ac\uc6a9\uc790 \u2192 \ubc30\ud3ec \u2192 \uc6f9 \uc571 URL \ubcf5\uc0ac\n   (\ucf54\ub4dc\ub97c \uace0\uce5c \ub4a4\uc5d0\ub294 '\ubc30\ud3ec \uad00\ub9ac'\uc5d0\uc11c \uc0c8 \ubc84\uc804\uc73c\ub85c \ub2e4\uc2dc \ubc30\ud3ec\ud574\uc57c \ubc18\uc601\ub429\ub2c8\ub2e4) */\nconst PIN = '1234';          // \uad50\uc0ac \ube44\ubc00\ubc88\ud638 (\uaf2d \ubc14\uafb8\uc138\uc694)\nconst PER_PLAYER = 2;        // \ud55c \ud559\uc0dd\uc774 \ub77c\uc6b4\ub4dc\ub9c8\ub2e4 \ub0bc \uc218 \uc788\ub294 \uc81c\uc548 \uc218\nconst VOTES_PER = 3;         // \ud55c \ud559\uc0dd\uc774 \ub77c\uc6b4\ub4dc\ub9c8\ub2e4 \uc4f8 \uc218 \uc788\ub294 \ud22c\ud45c \uc218 (\ud45c\ub97c \ub9ce\uc774 \ubc1b\uc740 \uc81c\uc548\ubd80\ud130 \uc2e4\ud589)\nconst ROLES_A = ['route', 'sym', 'ab'];\nconst ROLES_D = ['trace', 'local', 'research'];\nconst P_HEAD = ['id', 'name', 'team', 'role', 'captain', 'mgRound', 'mgScore', 'updated'];\nconst V_HEAD = ['round', 'pid', 'aid'];\nconst A_HEAD = ['aid', 'round', 'team', 'pid', 'name', 'role', 'type', 'key', 'region', 't'];\n\nfunction sh_(name, head) {\n  const ss = SpreadsheetApp.getActiveSpreadsheet();\n  let sh = ss.getSheetByName(name);\n  if (!sh) { sh = ss.insertSheet(name); sh.appendRow(head); sh.setFrozenRows(1); }\n  return sh;\n}\nfunction out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }\nfunction txt_(v, n) { v = String(v == null ? '' : v).slice(0, n); return /^[=+\\-@]/.test(v) ? \"'\" + v : v; }\n\n/* ---- \ud0a4-\uac12 \uc800\uc7a5 (\uce90\uc2dc + \uc2dc\ud2b8) ---- */\nfunction kvGet_(k) {\n  const c = CacheService.getScriptCache().get('kv_' + k); if (c !== null) return c;\n  const sh = sh_('kv', ['key', 'value']); const v = sh.getDataRange().getValues();\n  for (let i = 1; i < v.length; i++) if (v[i][0] === k) { try { CacheService.getScriptCache().put('kv_' + k, String(v[i][1]), 21600); } catch (e) { } return String(v[i][1]); }\n  return '';\n}\nfunction kvSet_(k, val) {\n  val = String(val); const sh = sh_('kv', ['key', 'value']); const v = sh.getDataRange().getValues(); let row = -1;\n  for (let i = 1; i < v.length; i++) if (v[i][0] === k) { row = i + 1; break; }\n  if (row < 0) sh.appendRow([k, val]); else sh.getRange(row, 2).setValue(val);\n  try { CacheService.getScriptCache().put('kv_' + k, val, 21600); } catch (e) { }\n}\nfunction pub_() { try { return JSON.parse(kvGet_('pub') || '{}'); } catch (e) { return {}; } }\n\n/* ---- \ud50c\ub808\uc774\uc5b4 ---- */\nfunction players_() {\n  const sh = sh_('players', P_HEAD); const n = sh.getLastRow(); if (n < 2) return [];\n  return sh.getRange(2, 1, n - 1, P_HEAD.length).getValues().map((r, i) => { const o = { _row: i + 2 }; P_HEAD.forEach((k, j) => o[k] = r[j]); return o; });\n}\nfunction me_(id) { const l = players_(); for (let i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }\nfunction seen_(id) { try { CacheService.getScriptCache().put('seen_' + id, String(Date.now()), 300); } catch (e) { } }\nfunction lastSeen_(id) { const v = CacheService.getScriptCache().get('seen_' + id); return v ? Number(v) : 0; }\n\nfunction actions_(round) {\n  const sh = sh_('actions', A_HEAD); const n = sh.getLastRow(); if (n < 2) return [];\n  return sh.getRange(2, 1, n - 1, A_HEAD.length).getValues().map((r, i) => { const o = { _row: i + 2 }; A_HEAD.forEach((k, j) => o[k] = r[j]); return o; }).filter(a => a.round === round);\n}\n\nfunction votes_(round) {\n  const sh = sh_('votes', V_HEAD); const n = sh.getLastRow(); if (n < 2) return [];\n  return sh.getRange(2, 1, n - 1, V_HEAD.length).getValues().map((r, i) => ({ _row: i + 2, round: r[0], pid: r[1], aid: String(r[2]) })).filter(v => v.round === round);\n}\n\nfunction doGet(e) { return handle_((e && e.parameter) || {}); }\nfunction doPost(e) {\n  let b = {}; try { b = JSON.parse(e.postData.contents); } catch (x) { }\n  return handle_(b);\n}\n\nfunction handle_(p) {\n  try {\n    const a = p.action;\n    if (a === 'join') return out_(join_(p));\n    if (a === 'state') return out_(state_(p));\n    if (a === 'act') return out_(act_(p));\n    if (a === 'cancel') return out_(cancel_(p));\n    if (a === 'vote') return out_(vote_(p));\n    if (a === 'done') return out_(done_(p));\n    if (a === 'mg') return out_(mg_(p));\n    if (a === 'setup') return out_(setup_(p));\n    if (a.indexOf('h_') === 0) { if (p.pin !== PIN) return out_({ error: 'pin' }); return out_(host_(a, p)); }\n    return out_({ ok: true, msg: '\uac10\uc5fc\ubcd1 \ub300\uc791\uc804 \ud300\uc804 \uc11c\ubc84 \uc815\uc0c1' });\n  } catch (err) { return out_({ error: String(err) }); }\n}\n\nfunction join_(p) {\n  if (!p.id) return { error: 'id' };\n  const lock = LockService.getScriptLock(); lock.waitLock(8000);\n  try {\n    const m = me_(p.id); const name = txt_(p.name, 20);\n    if (m) { sh_('players', P_HEAD).getRange(m._row, 2).setValue(name); }\n    else sh_('players', P_HEAD).appendRow([txt_(p.id, 20), name, '', '', '', 0, 0, Date.now()]);\n    seen_(p.id); return { ok: true };\n  } finally { lock.releaseLock(); }\n}\n\nfunction doneKey_(pub, id) { return 'done_' + pub.round + '_' + (pub.t0 || 0) + '_' + id; }\nfunction doneMap_(pub, ids) {\n  const c = CacheService.getScriptCache(); const keys = ids.map(id => doneKey_(pub, id)); const got = c.getAll(keys);\n  const o = {}; ids.forEach((id, i) => { o[id] = !!got[keys[i]]; }); return o;\n}\nfunction done_(p) {\n  const m = me_(p.id); const pub = pub_(); if (!m || !m.team) return { error: 'noteam' };\n  if (pub.phase !== 'plan') return { error: 'nophase' };\n  const c = CacheService.getScriptCache(); const k = doneKey_(pub, p.id);\n  if (c.get(k)) { c.remove(k); return { ok: true, done: false }; }\n  c.put(k, '1', 21600); seen_(p.id); return { ok: true, done: true };\n}\n\nfunction state_(p) {\n  const m = me_(p.id); if (!m) return { error: 'nojoin' };\n  seen_(p.id);\n  const pub = pub_(); let view = null;\n  if (m.team === 'A' || m.team === 'D') { try { view = JSON.parse(kvGet_(m.team) || 'null'); } catch (e) { } }\n  let plan = [];\n  let votesLeft = VOTES_PER;\n  if (pub.round && m.team) {\n    const vs = votes_(pub.round); votesLeft = VOTES_PER - vs.filter(v => v.pid === m.id).length;\n    plan = actions_(pub.round).filter(a => a.team === m.team).map(a => ({ aid: a.aid, pid: a.pid, name: a.name, role: a.role, type: a.type, key: a.key, region: a.region, v: vs.filter(v => v.aid === String(a.aid)).length, my: vs.some(v => v.aid === String(a.aid) && v.pid === m.id) }));\n  }\n  let doneMe = false, doneN = 0, doneTotal = 0;\n  if (pub.round && pub.phase === 'plan' && m.team) { const tp = players_().filter(x => x.team); const dm = doneMap_(pub, tp.map(x => x.id)); doneMe = !!dm[m.id]; doneTotal = tp.length; doneN = tp.filter(x => dm[x.id]).length; }\n  return { now: Date.now(), pub: pub, doneN: doneN, doneTotal: doneTotal, me: { done: doneMe, team: m.team, role: m.role, captain: m.captain === true || m.captain === 'TRUE' || m.captain === 1, name: m.name, mgDone: pub.round ? m.mgRound === pub.round : false, votesLeft: votesLeft }, view: view, plan: plan };\n}\n\nfunction act_(p) {\n  const lock = LockService.getScriptLock(); lock.waitLock(8000);\n  try {\n    const m = me_(p.id); if (!m || !m.team) return { error: 'noteam' };\n    const pub = pub_(); if (pub.phase !== 'plan') return { error: 'phase' };\n    if (['up', 'm', 'rm', 'test', 'vacc', 'trace'].indexOf(p.type) < 0) return { error: 'type' };\n    const mine = actions_(pub.round).filter(a => a.pid === m.id);\n    const same = actions_(pub.round).filter(a => a.team === m.team && a.type === p.type && String(a.key) === String(p.key || '') && String(a.region) === String(p.region || ''))[0];\n    if (same) {   // \uac19\uc740 \uc81c\uc548\uc774 \uc774\ubbf8 \uc788\uc73c\uba74 \uadf8 \uc81c\uc548\uc5d0 \ud22c\ud45c\n      const vs = votes_(pub.round);\n      if (vs.some(v => v.pid === m.id && v.aid === String(same.aid))) return { ok: true, merged: true };\n      if (vs.filter(v => v.pid === m.id).length >= VOTES_PER) return { error: 'novotes' };\n      sh_('votes', V_HEAD).appendRow([pub.round, m.id, same.aid]); return { ok: true, merged: true };\n    }\n    if (mine.length >= PER_PLAYER) return { error: 'limit' };\n    const aid = Date.now() * 100 + Math.floor(Math.random() * 100);\n    sh_('actions', A_HEAD).appendRow([aid, pub.round, m.team, m.id, m.name, m.role, txt_(p.type, 10), txt_(p.key, 20), txt_(p.region, 10), Date.now()]);\n    return { ok: true, aid: aid };\n  } finally { lock.releaseLock(); }\n}\n\nfunction cancel_(p) {\n  const lock = LockService.getScriptLock(); lock.waitLock(8000);\n  try {\n    const pub = pub_(); if (pub.phase !== 'plan') return { error: 'phase' };\n    const l = actions_(pub.round);\n    for (let i = 0; i < l.length; i++) if (String(l[i].aid) === String(p.aid) && l[i].pid === p.id) { sh_('actions', A_HEAD).deleteRow(l[i]._row); votes_(pub.round).filter(v => v.aid === String(p.aid)).map(v => v._row).sort((x, y) => y - x).forEach(r => sh_('votes', V_HEAD).deleteRow(r)); return { ok: true }; }\n    return { ok: false };\n  } finally { lock.releaseLock(); }\n}\n\nfunction vote_(p) {\n  const lock = LockService.getScriptLock(); lock.waitLock(8000);\n  try {\n    const m = me_(p.id); if (!m || !m.team) return { error: 'noteam' };\n    const pub = pub_(); if (pub.phase !== 'plan') return { error: 'phase' };\n    const act = actions_(pub.round).filter(a => String(a.aid) === String(p.aid) && a.team === m.team)[0]; if (!act) return { error: 'noaction' };\n    const vs = votes_(pub.round); const mineHere = vs.filter(v => v.pid === m.id && v.aid === String(p.aid))[0];\n    if (mineHere) { sh_('votes', V_HEAD).deleteRow(mineHere._row); return { ok: true, voted: false }; }   // \ub2e4\uc2dc \ub204\ub974\uba74 \ud22c\ud45c \ucde8\uc18c\n    if (vs.filter(v => v.pid === m.id).length >= VOTES_PER) return { error: 'novotes' };\n    sh_('votes', V_HEAD).appendRow([pub.round, m.id, p.aid]); return { ok: true, voted: true };\n  } finally { lock.releaseLock(); }\n}\n\nfunction mg_(p) {\n  const lock = LockService.getScriptLock(); lock.waitLock(8000);\n  try {\n    const m = me_(p.id); if (!m || !m.team) return { error: 'noteam' };\n    const pub = pub_(); if (pub.phase !== 'plan') return { error: 'phase' };\n    if (m.mgRound === pub.round) return { ok: false, already: true };\n    const sc = Math.max(0, Math.min(2, Math.floor(Number(p.score) || 0)));\n    sh_('players', P_HEAD).getRange(m._row, 6, 1, 2).setValues([[pub.round, sc]]);\n    return { ok: true, score: sc };\n  } finally { lock.releaseLock(); }\n}\n\nfunction setup_(p) {\n  const m = me_(p.id); if (!m || !(m.captain === true || m.captain === 'TRUE' || m.captain === 1)) return { error: 'captain' };\n  const pub = pub_(); if (pub.phase !== 'setup') return { error: 'phase' };\n  kvSet_('setup', JSON.stringify({ name: txt_(p.pname, 10), type: txt_(p.ptype, 12), start: txt_(p.start, 6), by: m.name }));\n  return { ok: true };\n}\n\n/* ---- \uad50\uc0ac(\ud638\uc2a4\ud2b8) ---- */\nfunction host_(a, p) {\n  if (a === 'h_state') {\n    const pub = pub_(); const now = Date.now();\n    const pl0 = players_(); const dmap = pub.round && pub.phase === 'plan' ? doneMap_(pub, pl0.map(x => x.id)) : {};\n    const pl = pl0.map(x => ({ done: !!dmap[x.id], id: x.id, name: x.name, team: x.team, role: x.role, captain: x.captain === true || x.captain === 'TRUE' || x.captain === 1, mgRound: x.mgRound, mgScore: x.mgScore, live: now - lastSeen_(x.id) < 15000 }));\n    let setup = null, sim = null;\n    try { setup = JSON.parse(kvGet_('setup') || 'null'); } catch (e) { }\n    if (p.sim === '1') { try { sim = JSON.parse(kvGet_('sim') || 'null'); } catch (e) { } }\n    const vsAll = pub.round ? votes_(pub.round) : [];\n    return { now: now, pub: pub, players: pl, actions: pub.round ? actions_(pub.round).map(a => Object.assign({}, a, { v: vsAll.filter(v => v.aid === String(a.aid)).length })) : [], setup: setup, sim: sim };\n  }\n  const lock = LockService.getScriptLock(); lock.waitLock(10000);\n  try {\n    if (a === 'h_rotate') {   // \ud300 \uc548\uc5d0\uc11c \uc5ed\ud560\uc744 \ud55c \uce78\uc529 \ub3cc\ub9b0\ub2e4 (\uc804\ud30c\u2192\uc99d\uc0c1\u2192\ub2a5\ub825\u2192\uc804\ud30c, \uc5ed\ud559\uc870\uc0ac\u2192\uc9c0\uc5ed\ubc29\uc5ed\u2192\uac80\uc0ac\u00b7\ubc31\uc2e0\u2192\uc5ed\ud559\uc870\uc0ac)\n      const l = players_(); const sh = sh_('players', P_HEAD);\n      l.forEach(x => {\n        const cyc = x.team === 'A' ? ROLES_A : x.team === 'D' ? ROLES_D : null; if (!cyc) return;\n        const i = cyc.indexOf(x.role); if (i < 0) return;\n        sh.getRange(x._row, 4).setValue(cyc[(i + 1) % cyc.length]);\n      });\n      return { ok: true };\n    }\n    if (a === 'h_assign') {\n      const l = players_(); const keep = p.keep === '1';\n      let un = l.filter(x => !x.team); if (!keep) un = l.slice();\n      for (let i = un.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = un[i]; un[i] = un[j]; un[j] = t; }\n      const sh = sh_('players', P_HEAD);\n      let cA = keep ? l.filter(x => x.team === 'A').length : 0, cD = keep ? l.filter(x => x.team === 'D').length : 0;\n      const nA = { route: 0, sym: 0, ab: 0 }, nD = { trace: 0, local: 0, research: 0 };\n      if (keep) { l.forEach(x => { if (x.team === 'A') nA[x.role]++; if (x.team === 'D') nD[x.role]++; }); }\n      const hasCap = keep && l.some(x => x.team === 'A' && (x.captain === true || x.captain === 'TRUE'));\n      let capGiven = hasCap;\n      un.forEach(x => {\n        const toA = cA <= cD; let role, cap = false;\n        if (toA) { role = ROLES_A.slice().sort((r1, r2) => nA[r1] - nA[r2])[0]; nA[role]++; cA++; if (!capGiven) { cap = true; capGiven = true; } }\n        else { role = ROLES_D.slice().sort((r1, r2) => nD[r1] - nD[r2])[0]; nD[role]++; cD++; }\n        sh.getRange(x._row, 3, 1, 3).setValues([[toA ? 'A' : 'D', role, cap]]);\n      });\n      return { ok: true };\n    }\n    if (a === 'h_post') {\n      const items = p.items || {}; const pubNew = items.pub;\n      if (pubNew) { pubNew.t0 = Date.now(); kvSet_('pub', JSON.stringify(pubNew)); }\n      ['A', 'D', 'sim', 'setup'].forEach(k => { if (items[k] !== undefined) kvSet_(k, items[k] === null ? '' : JSON.stringify(items[k])); });\n      return { ok: true, t0: pubNew ? pubNew.t0 : 0 };\n    }\n    if (a === 'h_reset') {\n      ['pub', 'A', 'D', 'sim', 'setup'].forEach(k => kvSet_(k, ''));\n      const ap = sh_('actions', A_HEAD); if (ap.getLastRow() > 1) ap.deleteRows(2, ap.getLastRow() - 1);\n      const vp = sh_('votes', V_HEAD); if (vp.getLastRow() > 1) vp.deleteRows(2, vp.getLastRow() - 1);\n      if (p.players === '1') { const pl = sh_('players', P_HEAD); if (pl.getLastRow() > 1) pl.deleteRows(2, pl.getLastRow() - 1); }\n      else { const l = players_(); const pl = sh_('players', P_HEAD); l.forEach(x => pl.getRange(x._row, 3, 1, 5).setValues([['', '', '', 0, 0]])); }\n      return { ok: true };\n    }\n  } finally { lock.releaseLock(); }\n  return { error: 'unknown' };\n}\n";
+
+/* ===== 연습 모드: 서버 없이 한 화면에서 교사+학생+연습봇 ===== */
+(function () {
+  if (!PRACTICE) return;
+  const book = {}, cache = {};
+  function Sheet(name) { this.rows = []; this.name = name; }
+  Sheet.prototype = {
+    appendRow(r) { this.rows.push(r.slice()); }, setFrozenRows() { }, getLastRow() { return this.rows.length; },
+    getDataRange() { const s = this; return { getValues: () => s.rows.map(r => r.slice()) }; },
+    getRange(r, c, nr, nc) {
+      const s = this; nr = nr || 1; nc = nc || 1; return {
+        getValues: () => { const o = []; for (let i = 0; i < nr; i++) { const row = s.rows[r - 1 + i] || []; const x = []; for (let j = 0; j < nc; j++) x.push(row[c - 1 + j] === undefined ? '' : row[c - 1 + j]); o.push(x); } return o; },
+        setValue: v => { while (s.rows.length < r) s.rows.push([]); s.rows[r - 1][c - 1] = v; },
+        setValues: vs => { vs.forEach((vr, i) => { while (s.rows.length < r + i) s.rows.push([]); vr.forEach((v, j) => s.rows[r - 1 + i][c - 1 + j] = v); }); }
+      };
+    },
+    deleteRow(n) { this.rows.splice(n - 1, 1); }, deleteRows(n, k) { this.rows.splice(n - 1, k); }
+  };
+  const SS = { getActiveSpreadsheet: () => ({ getSheetByName: n => book[n] || null, insertSheet: n => (book[n] = new Sheet(n)) }) };
+  const CS = { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { if (String(v).length > 100000) throw new Error('cache too big'); cache[k] = String(v); }, remove: k => { delete cache[k]; }, getAll: ks => { const o = {}; ks.forEach(k => { if (k in cache) o[k] = cache[k]; }); return o; } }) };
+  const LS = { getScriptLock: () => ({ waitLock() { }, releaseLock() { } }) };
+  const CT = { MimeType: { JSON: 'json' }, createTextOutput: s => ({ s, setMimeType() { return this; }, getContent() { return this.s; } }) };
+  const SRV = new Function('SpreadsheetApp', 'CacheService', 'LockService', 'ContentService', GS_CODE + ';return {doGet,doPost};')(SS, CS, LS, CT);
+
+  api = async function (action, params) {
+    const q = { action }; Object.keys(params || {}).forEach(k => q[k] = String(params[k]));
+    return JSON.parse(SRV.doGet({ parameter: q }).getContent());
+  };
+  post = async function (action, body) {
+    return JSON.parse(SRV.doPost({ postData: { contents: JSON.stringify(Object.assign({ action }, body)) } }).getContent());
+  };
+
+  /* ---- 나(학생) ---- */
+  ST.id = 'me';
+
+  /* ---- 연습봇 ---- */
+  const N = Math.max(0, Math.min(30, Number(new URLSearchParams(location.search).get('bots') || 5)));
+  const bots = []; for (let i = 0; i < N; i++) bots.push({ id: 'bot' + (i + 1), name: '연습' + (i + 2) + '모둠', round: -1, setupDone: false });
+  bots.forEach(b => api('join', { id: b.id, name: b.name }));
+  const rnd = n => Math.floor(Math.random() * n);
+  const pickOne = a => a[rnd(a.length)];
+  const NAMES = ['새벽열', '밤안개', '붉은바람', '그림자병', '은빛포자', '초록안개', '검은파도'];
+
+  function botActs(b, r) {
+    const me = r.me, v = r.view; if (!v) return [];
+    const acts = [];
+    if (me.team === 'A') {
+      const cats = { route: ['route'], sym: ['sym'], ab: ['ab'] }[me.role] || [];
+      const opts = UPGRADES.filter(u => cats.indexOf(u.cat) >= 0 && u.get(v.p) < u.costs.length && u.costs[u.get(v.p)] <= v.points + 4);
+      if (opts.length) acts.push({ type: 'up', key: pickOne(opts).id });
+    } else if (me.team === 'D') {
+      const seen = v.regs.filter(x => x.conf >= 30);
+      if (me.role === 'trace') { if (seen.length) acts.push({ type: 'trace', region: pickOne(seen).id }); }
+      else if (me.role === 'local') {
+        const keys = Object.keys(v.clues || {}).filter(k => v.clues[k]);
+        const need = keys.length ? Object.keys(MEASURES).filter(m => keys.some(k => MEASURES[m].eff[k])) : ['hand', 'mask'];
+        const targets = v.regs.filter(x => x.seen && x.conf > 0);
+        if (targets.length) { const t = pickOne(targets); const m = pickOne(need.length ? need : ['hand']); if (!t.meas[m]) acts.push({ type: 'm', key: m, region: t.id }); }
+      } else if (me.role === 'research') {
+        acts.push(v.vaccLvl < 3 && (v.testLvl >= 1 || Math.random() < 0.5) ? { type: 'vacc' } : { type: 'test' });
+      }
+    }
+    return acts;
+  }
+  async function botTick() {
+    for (const b of bots) {
+      const r = await api('state', { id: b.id }); if (!r || r.error) continue;
+      const pub = r.pub || {}, me = r.me || {};
+      if (!pub.phase || pub.phase === 'lobby') { b.setupDone = false; b.round = -1; }
+      if (pub.phase === 'setup' && me.captain && !b.setupDone) { b.setupDone = true; setTimeout(() => api('setup', { id: b.id, pname: pickOne(NAMES), ptype: pickOne(Object.keys(TYPES)), start: pickOne(REGIONS).id }), 1500 + rnd(3000)); }
+      if (pub.phase === 'plan' && me.team && b.round !== pub.round) {
+        b.round = pub.round; const secs = pub.planSecs || 60;
+        const delay = Math.min(2000 + rnd(5000), secs * 150);   // 연습봇은 금방 제안해요
+        setTimeout(async () => {
+          const rr = await api('state', { id: b.id }); if (!rr || !rr.pub || rr.pub.round !== pub.round || rr.pub.phase !== 'plan') return;
+          if (Math.random() < 0.8) await api('mg', { id: b.id, score: pickOne([0, 1, 1, 2]) });
+          const acts = botActs(b, rr); for (const a of acts) await api('act', Object.assign({ id: b.id, key: '', region: '' }, a));
+        }, delay);
+        setTimeout(async () => {   // 투표: 팀 제안 중 무작위로 최대 3표
+          const rr = await api('state', { id: b.id }); if (!rr || !rr.pub || rr.pub.round !== pub.round || rr.pub.phase !== 'plan') return;
+          const pool = (rr.plan || []).filter(x => !x.my).sort((p, q) => ((q.pid === b.id) - (p.pid === b.id)) || (Math.random() - 0.5));
+          for (const x of pool.slice(0, 1 + rnd(3))) await api('vote', { id: b.id, aid: x.aid });
+          await api('done', { id: b.id });
+        }, Math.min(9000 + rnd(6000), secs * 400));   // 그리고 곧바로 투표·완료
+      }
+    }
+  }
+  setInterval(botTick, 2000);
+
+  /* ---- 화면 전환 막대 ---- */
+  let PV = 'student', lastStu = 's-login', hostOpen = false;
+  const _show = show;
+  show = function (id) {
+    if (id === 's-host') { if (PV !== 'host') return; } else { lastStu = id; if (PV === 'host') return; }
+    _show(id);
+  };
+  function goView(v) {
+    PV = v; document.documentElement.classList.toggle('pv-host', v === 'host');
+    document.getElementById('pb-s').classList.toggle('on', v === 'student'); document.getElementById('pb-h').classList.toggle('on', v === 'host');
+    if (v === 'host') { if (!hostOpen) { hostOpen = true; $('btn-host').onclick(); } else _show('s-host'); } else _show(lastStu);
+  }
+  const bar = document.createElement('div'); bar.id = 'pbar';
+  bar.innerHTML = `<b>🧪 연습 모드</b><a href="${location.pathname}" onclick="try{sessionStorage.removeItem('vs_prac')}catch(e){}" style="color:#ffe9b0;font-size:12px;margin:0 6px">나가기</a><button id="pb-s" class="on">🎓 학생 화면</button><button id="pb-h">👩‍🏫 교사 화면</button>
+    <span class="pbsp"></span><label>내 역할 <select id="pb-role"><option value="A:route">🦠 병원체 · 전파</option><option value="A:sym">🦠 병원체 · 증상</option><option value="A:ab">🦠 병원체 · 능력</option><option value="D:trace">🛡️ 방역 · 역학조사</option><option value="D:local">🛡️ 방역 · 지역방역</option><option value="D:research">🛡️ 방역 · 검사·백신</option></select></label><button id="pb-swap">바꾸기</button>
+    <span class="pbsp"></span><label>상대 모둠 <select id="pb-bots">${[0, 2, 5, 8].map(n => `<option value="${n}" ${n === N ? 'selected' : ''}>${n}개</option>`).join('')}</select></label><button id="pb-new">처음부터</button>`;
+  document.body.prepend(bar);
+  document.getElementById('pb-s').onclick = () => goView('student'); document.getElementById('pb-h').onclick = () => goView('host');
+  document.getElementById('pb-new').onclick = () => { location.search = '?practice=1&bots=' + document.getElementById('pb-bots').value; };
+  document.getElementById('pb-swap').onclick = () => {
+    const sh = book.players; if (!sh) return; const want = document.getElementById('pb-role').value.split(':');
+    const me = sh.rows.findIndex((r, i) => i > 0 && r[0] === 'me'); if (me < 0 || !sh.rows[me][2]) { toast('먼저 교사 화면에서 팀 배정을 해 주세요'); return; }
+    const other = sh.rows.findIndex((r, i) => i > 0 && r[2] === want[0] && r[3] === want[1] && r[0] !== 'me');
+    const m = sh.rows[me];
+    if (other >= 0) { const o = sh.rows[other]; [2, 3, 4].forEach(c => { const t = m[c]; m[c] = o[c]; o[c] = t; }); }
+    else { m[2] = want[0]; m[3] = want[1]; }
+    ST.introFor = ''; toast('역할을 바꿨어요'); poll();
+  };
+  /* 전반(절반)이 끝나면 팀을 자동으로 바꿔 줌: 병원체 ↔ 방역 (10라운드면 5라운드 끝난 뒤) */
+  let swappedAt = 0;
+  setInterval(() => {
+    const pub = ST.pub || {}; const half = Math.floor((pub.rounds || VS.rounds) / 2);
+    if (pub.phase !== 'plan' || !pub.round || pub.round <= half || swappedAt === pub.t0 || !pub.t0) return;
+    if (pub.round !== half + 1) return;
+    const sh = book.players; if (!sh) return;
+    const mi = sh.rows.findIndex((r, i) => i > 0 && r[0] === 'me'); if (mi < 0 || !sh.rows[mi][2]) return;
+    const m = sh.rows[mi]; const opp = m[2] === 'A' ? 'D' : 'A';
+    const map = { route: 'trace', sym: 'local', ab: 'research', trace: 'route', local: 'sym', research: 'ab' };
+    let oi = sh.rows.findIndex((r, i) => i > 0 && r[0] !== 'me' && r[2] === opp && r[3] === map[m[3]]);
+    if (oi < 0) oi = sh.rows.findIndex((r, i) => i > 0 && r[0] !== 'me' && r[2] === opp);
+    swappedAt = pub.t0; if (oi < 0) return;
+    const o = sh.rows[oi]; [2, 3, 4].forEach(c => { const t = m[c]; m[c] = o[c]; o[c] = t; });
+    ST.introFor = ''; poll();
+    modal('<h2>🔄 전반전 끝! 팀 교체</h2><p style="font-size:17px;line-height:1.6">이제 <b>' + (opp === 'A' ? '🦠 병원체팀' : '🛡️ 방역팀') + '</b>이 되어 반대편을 경험해 봐요.<br>상대 입장을 알면 전략이 더 잘 보여요!</p><button class="btn" onclick="closeModal()">확인</button>');
+  }, 1500);
+  /* 혼자 연습할 때는 교사 단계(팀 배정 → 병원체 설정 → 시작)를 자동으로 진행 */
+  let auto = 0; const wait = ms => new Promise(r => setTimeout(r, ms));
+  async function hostDo(fn) { goView('host'); await wait(900); try { fn(); } catch (e) { } await wait(700); goView('student'); }
+  setInterval(async () => {
+    if (!ST.joined || auto < 0 || auto === 9) return;
+    const ph = (ST.pub && ST.pub.phase) || 'lobby';
+    if (auto === 0 && ph === 'lobby') {
+      auto = 9; toast('연습을 준비하고 있어요…');
+      await hostDo(() => { H.secs = 60; $('h-secs') && ($('h-secs').value = '60'); $('h-assign').click(); });
+      await wait(1500);
+      await hostDo(() => $('h-tosetup').click()); auto = 1; return;
+    }
+    if (auto === 1 && ph === 'setup') {
+      const r = await api('h_state', { pin: '1234' });
+      if (r && r.setup) { auto = 9; await hLoad(); await hostDo(() => $('h-start').click()); auto = 2; }
+    }
+  }, 1500);
+  /* 라운드가 끝나면 학생 화면에도 '이번 라운드 결과와 이유'를 보여 줌 (연습 모드는 비공개 없이 전부 공개) */
+  let shownRound = 0;
+  setInterval(() => {
+    if (!ST.joined || !H.hist || !H.hist.length || H.busy) return;
+    const rec = H.hist[H.hist.length - 1], ph = (ST.pub && ST.pub.phase) || '';
+    if (rec.round <= shownRound || !rec.why || (ph !== 'plan' && ph !== 'over') || PV === 'host') return;
+    if (ph === 'plan' && ST.pub.round <= rec.round) return;
+    shownRound = rec.round;
+    const sel = ST.view && ST.view.sel && ST.view.sel.round === rec.round && ST.view.sel.list.length ? ST.view.sel : null;
+    modal('<div style="text-align:left;max-height:74vh;overflow:auto">' + (sel ? selHtml(sel, '') : '<h2 style="margin-top:0">📋 라운드 ' + rec.round + ' 결과</h2>') + '<div class="sect" style="margin-top:12px">두 팀이 고른 것</div>' + boardRound(rec, true) + whyBox(rec, true) + '</div><button class="btn" style="width:100%;margin-top:10px" onclick="closeModal()">확인했어요</button>');
+  }, 1000);
+  const css = document.createElement('style');
+  css.textContent = `body{padding-top:44px}#pbar{position:fixed;top:0;left:0;right:0;z-index:200;background:#3a2a00;color:#ffe9b0;display:flex;gap:6px;align-items:center;padding:6px 10px;font-size:13px;flex-wrap:wrap}#pbar button{background:#5a4410;color:#ffe9b0;border:1px solid #8a6a20;border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer}#pbar button.on{background:#ffb84a;color:#2a1a00;font-weight:700}#pbar select{background:#2a1c00;color:#ffe9b0;border:1px solid #8a6a20;border-radius:6px;padding:3px}.pbsp{flex:1}html.pv-host #modal{display:none!important}`;
+  document.head.appendChild(css);
+})();
 
 </script>
 </body>
