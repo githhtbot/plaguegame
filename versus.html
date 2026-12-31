@@ -218,7 +218,7 @@ const MEASURES = {
   water: { name: '상수도·급식 위생', icon: '🚰', cost: 5, eff: { water: 0.2 }, desc: '식수 소독과 급식 위생 점검으로 물·음식 전파를 크게 줄여요.' },
   vector: { name: '해충 방제', icon: '🦟', cost: 5, eff: { vector: 0.2 }, desc: '모기·진드기가 사는 곳을 없애면 매개체 전파가 줄어요.' },
   iso: { name: '환자 격리·치료', icon: '🏥', cost: 6, eff: {}, desc: '확인된 환자를 격리해요. 환자를 많이 찾아낼수록(검사) 효과가 커요.' },
-  quar: { name: '지역 검역', icon: '🚧', cost: 8, upkeep: 1, eff: {}, desc: '다른 지역과 오가는 길을 막아요. 매일 방역P가 들어가요.' }
+  quar: { name: '지역 검역', icon: '🚧', cost: 8, upkeep: 1, upkeepVs: 0.5, eff: {}, desc: '다른 지역과 오가는 길을 막아요. 설치 후에는 방역P가 계속 빠져나가요.' }
 };
 
 const LVL = [0, 1, 1.6, 2.0];
@@ -420,7 +420,7 @@ class Sim {
     this.regs.forEach(r => {
       if (!r.seen && this.confirmed(r) >= 30) { r.seen = true; this.log(`[${r.name}] 확진 환자가 발생했습니다.`); }
     });
-    let up = 0; this.regs.forEach(r => { if (r.quar) up += MEASURES.quar.upkeep; });
+    let up = 0; this.regs.forEach(r => { if (r.quar) up += MEASURES.quar.upkeepVs; });
     if (up > 0) {
       if (this.budget >= up) this.budget -= up;
       else { this.regs.forEach(r => { if (r.quar) { r.meas.quar = false; this.recomputeMult(r); } }); this.log('방역P가 부족해 지역 검역이 해제되었습니다.'); }
@@ -1009,7 +1009,7 @@ function renderPanel() {
         if (role === 'trace') h += `<div class="mrow"><span style="font-size:22px">🔎</span><div class="tx" style="flex:1"><b>역학조사</b><br><small class="sub">경로 단서를 찾아요 (확진자 필요)</small></div><button class="btn sm" data-trace="${r.id}" ${(!canPlan || !r.seen || pool < 4) ? 'disabled' : ''}>💰4</button></div>`;
         else Object.keys(MEASURES).forEach(k => {
           const M = MEASURES[k], on = r.meas[k], pending = pm[r.id + k];
-          h += `<div class="mrow ${on ? 'done' : ''}"><span style="font-size:22px">${M.icon}</span><div class="tx" style="flex:1"><b>${M.name}</b><br><small class="sub">${M.desc}${M.upkeep ? ' (매일 -' + M.upkeep + 'P)' : ''}</small></div>` +
+          h += `<div class="mrow ${on ? 'done' : ''}"><span style="font-size:22px">${M.icon}</span><div class="tx" style="flex:1"><b>${M.name}</b><br><small class="sub">${M.desc}${M.upkeep ? ' (매일 -' + (M.upkeepVs || M.upkeep) + 'P)' : ''}</small></div>` +
             (on ? (k === 'quar' ? `<button class="btn sm sec" data-rm="${k}" ${canPlan ? '' : 'disabled'}>해제</button>` : '✅') : pending ? '⏳' : `<button class="btn sm" data-m="${k}" ${(!canPlan || pool < M.cost) ? 'disabled' : ''}>💰${M.cost}</button>`) + '</div>';
         });
       }
@@ -1290,7 +1290,7 @@ async function hAdvance() {
     acts.forEach(a => { const res = applyAction(sim, { team: a.team, role: a.role, type: a.type, key: a.key, region: a.region }); selRes[a.aid] = res; (a.team === 'A' ? resA : resD).push({ ok: res.ok, msg: res.msg }); rec.items.push({ team: a.team, msg: res.msg, ok: !!res.ok, type: a.type, key: a.key, region: a.region, role: a.role, v: a.v || 0 }); });
     const mkSel = t => ({ round, list: sorted.filter(a => a.team === t).map(a => { const r = selRes[a.aid]; return { type: a.type, key: a.key, region: a.region, role: a.role, v: a.v || 0, ok: !!(r && r.ok), msg: r ? r.msg : '' }; }) }); const selA = mkSel('A'), selD = mkSel('D');
     H.hist = H.hist.filter(x => x.round !== round); H.hist.push(rec); try { localStorage.setItem('vs_hist', JSON.stringify(H.hist)); } catch (e) { }
-    const bonus = t => Math.min(Math.round(10 * paceScale()), Math.round(H.players.filter(x => x.team === t && x.mgRound === round).reduce((s, x) => s + (Number(x.mgScore) || 0), 0) * 1.5));
+    const bonus = t => Math.min(Math.round(5 * paceScale()), Math.round(H.players.filter(x => x.team === t && x.mgRound === round).reduce((s, x) => s + (Number(x.mgScore) || 0), 0) * 1.5));
     const bA = bonus('A'), bD = bonus('D');
     const okD = resD.filter(x => x.ok).map(x => x.msg.replace(/^[^:]*: /, ''));
     $('h-ticker').innerHTML = okD.length ? '🛡️ 방역팀 조치: ' + okD.slice(0, 5).join(' / ') : '🛡️ 방역팀 조치 없음';
